@@ -105,6 +105,22 @@
       flex-direction:column; gap:6px; }
     body:not(.padmode) #hint { display:none; }
   }
+
+  /* 2026-11-30 パソコン(マウス・キーボード)の時:タッチボタンを隠して画面を大きく。♪などの小さいボタンと操作の説明は画面の下に */
+  body.kbmode { justify-content:center; }
+  body.kbmode #controls { display:none !important; }
+  body.kbmode #gameWrap { max-width:none; width:min(100vw, calc((100vh - 78px) * 800 / 540)); margin-top:0; }
+  body.kbmode canvas { max-height:calc(100vh - 78px); }
+  body.kbmode #sysbar { position:static !important; flex-direction:row !important; background:transparent !important; padding:6px 0 2px !important; }
+  body.kbmode #hint { display:block !important; }
+  /* スマホ横向き:A・B・Cを三角の並びにして、左右の余白に収まりやすく */
+  @media (orientation: landscape) and (max-height: 560px) {
+    body:not(.padmode):not(.kbmode) .actbtns { display:grid; grid-template-columns:52px 52px; grid-template-rows:52px 52px; gap:8px 10px; }
+    body:not(.padmode):not(.kbmode) .actbtn { width:52px; height:52px; margin:0 !important; }
+    body:not(.padmode):not(.kbmode) #btnC { grid-column:2; grid-row:1; }
+    body:not(.padmode):not(.kbmode) #btnB { grid-column:1; grid-row:2; }
+    body:not(.padmode):not(.kbmode) #btnA { grid-column:2; grid-row:2; }
+  }
 </style>
 <link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
 </head>
@@ -1970,7 +1986,7 @@ SPRITES.bgDemo2.src = 'data:image/webp;base64,UklGRvqnAQBXRUJQVlA4IO6nAQAwjQSdAS
 
 // ===== バージョン(タイトル画面の右下に小さく出す。履歴と巻き戻しは VERSIONS.md) =====
 const GAME_LIGHT = true; // Light版
-const GAME_VERSION = 'v0.94';
+const GAME_VERSION = 'v0.95';
 // ===== 難易度(STARTの後の画面で選ぶ。選んだものはこの端末に覚えておく) =====
 // dmg=敵(ボス含む)から受けるダメージの倍率 / hp=敵とボスの体力の倍率 / cd=敵とボスが次に攻撃してくるまでの間隔の倍率
 const DIFFICULTY = {
@@ -11476,6 +11492,16 @@ draw = function () {
   if (game.paused) drawPause();
   ctx.restore();
 };
+
+// 2026-11-30 パソコン(マウス・キーボード)で遊ぶ時は、タッチボタンを隠して画面を大きく(画面に触れたら元に戻す)
+try {
+  if (typeof PORT_HANDHELD === 'undefined' && window.matchMedia && document.body) {
+    const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
+    const touch = 'ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0;
+    if (fine && !touch) document.body.classList.add('kbmode');
+    window.addEventListener('touchstart', () => document.body.classList.remove('kbmode'), { passive: true, once: true });
+  }
+} catch (e) {}
 
 loop(); // 全部の準備ができてから動かし始める
 
