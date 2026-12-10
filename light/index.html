@@ -1508,12 +1508,87 @@ function loadSeStart() {
     );
   } catch (e) {}
 }
+
+// ===== 録音ボイスの受け皿(2026-12-11 v0.105) =====
+// voice/ フォルダに音声ファイル(mp3/wav)を置き、voice/manifest.json にファイル名の配列を書くと
+// (tools/gen_voice_manifest.py で自動生成)、その場面だけ録音ボイスが鳴る。
+// manifest が無い・空・読めない環境(file:// 等)では全部無効になり、今まで通り効果音だけになる。
+// 命名規約: gx_*/ib_*(主人公/隠しキャラ)・grunt_*(戦闘員共通)・hw_*(ヒステリックウェイブ)・kb_*(瓦礫の王)
+// ファイル名末尾の _a/_b/_c は変種で、ランダムに選んで鳴らす。
+const VOICE_BASES = ['voice/', '../voice/'];
+const voiceBufs = {}; // base名(拡張子と変種サフィックスを除いた名前) -> [AudioBuffer,...]
+let voiceBase = null, voiceManifest = null, voiceLoadStarted = false;
+function voiceBaseOf(file) {
+  let s = String(file).split('/').pop().replace(/\.(mp3|wav)$/i, '');
+  return s.replace(/_[a-z]$/, '');
+}
+function fetchVoiceManifest() {
+  if (voiceManifest !== null) return;
+  voiceManifest = [];
+  try {
+    if (typeof fetch !== 'function') return;
+    let i = 0;
+    const next = () => {
+      if (i >= VOICE_BASES.length) return;
+      const base = VOICE_BASES[i++];
+      try {
+        fetch(base + 'manifest.json')
+          .then((r) => (r && r.ok ? r.json() : null))
+          .then((a) => {
+            if (Array.isArray(a) && a.length) {
+              voiceBase = base;
+              voiceManifest = a.filter((f) => /\.(mp3|wav)$/i.test(String(f)));
+              if (audioCtx) loadVoices();
+            } else next();
+          })
+          .catch(() => next());
+      } catch (e) { next(); }
+    };
+    next();
+  } catch (e) {}
+}
+function loadVoices() {
+  if (!audioCtx) return;
+  if (voiceManifest === null) { fetchVoiceManifest(); return; }
+  if (!voiceBase || !voiceManifest.length || voiceLoadStarted) return;
+  voiceLoadStarted = true;
+  voiceManifest.forEach((file) => {
+    try {
+      fetch(voiceBase + file)
+        .then((r) => (r && r.ok ? r.arrayBuffer() : null))
+        .then((ab) => {
+          if (!ab || !audioCtx) return;
+          try {
+            audioCtx.decodeAudioData(ab, (buf) => {
+              const b = voiceBaseOf(file);
+              (voiceBufs[b] = voiceBufs[b] || []).push(buf);
+            }, () => {});
+          } catch (e) {}
+        })
+        .catch(() => {});
+    } catch (e) {}
+  });
+}
+// 録音ボイスがあれば鳴らし、鳴らしたら true を返す。無ければ何もせず false(従来処理に任せる)
+function playVoice(base) {
+  try {
+    if (!audioCtx || !base) return false;
+    const arr = voiceBufs[base];
+    if (!arr || !arr.length) return false;
+    playBuffer(arr[Math.floor(Math.random() * arr.length)], 0.95);
+    return true;
+  } catch (e) { return false; }
+}
+function heroVoice(name) { return playVoice((game.hero === 'inobu' ? 'ib_' : 'gx_') + name); }
+function bonusVoice(name) { return playVoice(((typeof BONUS_HERO !== 'undefined' && BONUS_HERO === 'inobu') ? 'ib_' : 'gx_') + name); }
+fetchVoiceManifest();
 function unlockAudio() {
   try {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === 'suspended') audioCtx.resume();
     loadSeStart();
     loadSeHits();
+    loadVoices();
   } catch (e) {}
 }
 function tone(freq, dur, type, vol, slide) {
@@ -2020,7 +2095,7 @@ SPRITES.damMaskB.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAZAAAAEOCA
 
 // ===== バージョン(タイトル画面の右下に小さく出す。履歴と巻き戻しは VERSIONS.md) =====
 const GAME_LIGHT = true; // Light版
-const GAME_VERSION = 'v0.104';
+const GAME_VERSION = 'v0.105';
 // ===== 難易度(STARTの後の画面で選ぶ。選んだものはこの端末に覚えておく) =====
 // dmg=敵(ボス含む)から受けるダメージの倍率 / hp=敵とボスの体力の倍率 / cd=敵とボスが次に攻撃してくるまでの間隔の倍率
 const DIFFICULTY = {
@@ -2662,8 +2737,8 @@ function bossTrySummon() {
   boss.summons = (boss.summons || 0) + 1;
   boss.atkCd = (boss.rage ? BOSS_SPEC.rageCd : BOSS_SPEC.atkCd) * DIFF().cd + 30;
   shake = Math.max(shake, 6);
-  // 機械っぽい声で「コイ…」
-  if (audioCtx) {
+  // 機械っぽい声で「コイ…」(録音ボイス kb_call がある時はそちらを優先し、合成声は鳴らさない)
+  if (!playVoice('kb_call') && audioCtx) {
     try {
       playKoiVoice(audioCtx, audioCtx.destination, audioCtx.currentTime + 0.02);
     } catch (e) {}
@@ -4427,6 +4502,7 @@ function update() {
       player.dashing = 0;
       player.airAtk = false;
       sfx('jump');
+      heroVoice('jump');
     }
   }
   if (player.z > 0) {
@@ -4563,6 +4639,7 @@ function update() {
       player.special === 0
     ) {
       player.special = SPECIAL_SPEC.duration;
+      heroVoice('special');
       player.specialGauge = 0;
       player.attackHits = new Set();
       player.invuln = Math.max(player.invuln, SPECIAL_SPEC.duration + 8);
@@ -4629,6 +4706,7 @@ function update() {
       }
       player.comboStep = chain ? player.comboStep + 1 : 1;
       player.curCombo = COMBO_SPECS[player.comboStep - 1];
+      heroVoice('atk' + player.comboStep);
       // 2発目以降は50%の確率でシールドで殴る派生になる(見た目だけの変化。威力等は変わらない)
       // (グレーチングちゃんは段ごとに決まった技にしたので、ランダムな見た目違いはイノブーだけ)
       player.shieldVariant = game.hero === 'inobu' && player.comboStep >= 2 && Math.random() < 0.5;
@@ -4818,6 +4896,7 @@ function releaseGrab() {
   player.grabCd = 30;
 }
 function throwEnemy(e, dir) {
+  heroVoice('throw');
   if (game.grabHintLeft > 0) game.grabHintLeft--;
   e.state = 'thrown';
   e.throwHits = new Set(); // この投げで当たった相手(同じ相手に何度も当たらない)
@@ -4903,6 +4982,7 @@ function damageEnemy(e, dmg, knock, down, breakArmor) {
   }
   e.hp -= dmg;
   e.hitFlash = 8;
+  playVoice('grunt_hurt');
   if (knock) e.vx = (e.x < player.x ? -1 : 1) * knock * T.knockRes;
   // 仰け反り。ダウンする打撃はダウン演出に任せるのでここでは付けない
   if (!down && !e.dead) {
@@ -4937,6 +5017,7 @@ function damageEnemy(e, dmg, knock, down, breakArmor) {
   if (e.hp <= 0) killEnemy(e);
 }
 function killEnemy(e) {
+  playVoice('grunt_down');
   e.dead = true;
   e.deadTimer = 0;
   e.atkAnim = 0; // 倒れた後(しばらく残る間)に振りかけの攻撃が残らないように
@@ -4988,7 +5069,8 @@ function hurtPlayer(dmg, guardMul) {
   }
   shake = 6;
   hitStop = 4;
-  sfx(player.guarding ? 'guard' : heavy ? 'hurtL' : 'hurt'); // 盾で受けた時はガード音
+  sfx(player.guarding ? 'guard' : heavy ? 'hurtL' : 'hurt');
+  if (!player.guarding) heroVoice('hurt'); // 盾で受けた時はガード音
   if (!player.guarding && heavy) {
     player.fall = 28;
     player.invuln = 50;
@@ -5012,6 +5094,7 @@ function hurtPlayer(dmg, guardMul) {
   return true;
 }
 function loseLife(reason) {
+  heroVoice('down');
   game.lives--;
   game.killStreak = 0;
   game.damaged = true;
@@ -5461,6 +5544,7 @@ function updateEnemies() {
         else if (player.z === 0) {
           if (e.type === 'B') e.bMove = Math.random() < 0.5 ? 'sweep' : 'slam'; // 振り下ろしか横振りか
           e.atkAnim = e.type === 'B' ? bDur(e) : T.atkDur || 30;
+          playVoice('grunt_atk');
           e.lunge = 10;
           // 当たり判定は、振りかぶりの絵を見せてから(打撃の絵に切り替わる瞬間)
           e.atkPending = true;
@@ -5691,6 +5775,7 @@ const HW_FLAP = 60; // 羽ばたき1回のフレーム数
 const HW_LOGO_IMG = new Image();
 HW_LOGO_IMG.src = HW_LOGO_SRC; // 水弾・水柱・大波・しぶきなど、ボスから離れて動くもの
 function spawnHW() {
+  playVoice('hw_intro');
   hwObjs = [];
   boss = {
     kind: 'hw', x: cameraX + W - 250, y: 430, face: -1, hp: Math.round(HW.hp * DIFF().hp), maxHp: Math.round(HW.hp * DIFF().hp),
@@ -5714,6 +5799,7 @@ function hwInvuln() {
   return b.st === 'intro' || b.dying > 0 || (b.st === 'move' && (b.move === 'swirl' || b.move === 'sp'));
 }
 function hwStart(move) {
+  playVoice(move === 'sp' ? 'hw_special' : 'hw_atk');
   const b = boss;
   b.st = 'move';
   b.move = move;
@@ -6072,6 +6158,7 @@ function updateHW() {
     }
     b.hp -= dmg;
     b.hitFlash = big ? 8 : 6;
+    playVoice('hw_hurt');
     b.vx = Math.sign(b.x - player.x) * (big ? 4 : 1.5);
     if (b.st === 'move' && b.move === 'heal') {
       // ヒーリング中に攻撃を当てると止められる
@@ -6112,6 +6199,8 @@ function updateHW() {
   if (b.hp <= 0) {
     b.hp = 0;
     b.dying = 110;
+    playVoice('hw_down');
+    heroVoice('win');
     b.st = 'dying';
     hwObjs = [];
     addScore(5000, b.x, b.y - 200);
@@ -6932,8 +7021,8 @@ function updateBoss() {
     }
     if (before < E.roar && p >= E.roar) {
       // 咆哮:画面が揺れ、ボスの周りに瘴気と瓦礫が飛ぶ(演出のみ・ダメージ無し)
-      // 機械っぽい声で「コワス…」と叫ぶ
-      if (audioCtx) {
+      // 機械っぽい声で「コワス…」と叫ぶ(録音ボイス kb_intro がある時はそちらを優先し、合成声は鳴らさない)
+      if (!playVoice('kb_intro') && audioCtx) {
         try {
           playKowasuVoice(audioCtx, audioCtx.destination, audioCtx.currentTime + 0.02);
         } catch (e) {}
@@ -7239,6 +7328,7 @@ function updateBoss() {
       );
     }
     boss.dying = BOSS_ANIM.deathDur;
+    heroVoice('win');
     boss.summonT = 0;
     boss.roarT = 0;
     roarWaves = [];
@@ -9531,7 +9621,7 @@ function update() {
       if (P.hp <= 0) killPlayer();
     } else if (P.hurt === 0) {
       P.crouch = !!keys.down && !P.air;
-      if (edge.up && !P.air && !P.crouch && !P.atk) { P.vy = -4.6; P.air = true; P.jvx = ((keys.right ? 1 : 0) - (keys.left ? 1 : 0)) * SPX.jumpVx; SE.jump(); dust(P.x, 4); }
+      if (edge.up && !P.air && !P.crouch && !P.atk) { P.vy = -4.6; P.air = true; P.jvx = ((keys.right ? 1 : 0) - (keys.left ? 1 : 0)) * SPX.jumpVx; SE.jump(); bonusVoice('jump'); dust(P.x, 4); }
       if (!P.atk && (edge.punch || edge.kick) && P.air && !P.jumpAtkUsed) {
         P.atkType = 'jkick'; P.atk = JKICK.total; P.atkLow = false; P.atkHit = false; P.jumpAtkUsed = true;
         SE.jkick();
@@ -9540,7 +9630,7 @@ function update() {
         P.atk = P.atkType === 'kick' ? SPX.kick : SPX.punch;
         P.atkLow = P.crouch;
         P.atkHit = false;
-        SE.swing();
+        SE.swing(); bonusVoice(P.atkType === 'kick' ? 'atk2' : 'atk1');
       }
       const move = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
       if (move && !P.air) P.face = move;
@@ -9568,7 +9658,7 @@ function update() {
         for (const f of foes) {
           if (f.dead || !hitFoe(f, box)) continue;
           P.atkHit = true;
-          f.hp -= box.air ? JKICK.dmg : 1; f.flash = 6;
+          f.hp -= box.air ? JKICK.dmg : 1; f.flash = 6; playVoice('grunt_hurt');
           if (f.hp <= 0) killFoe(f);
           else { f.stun = f.type === 'heavy' ? 10 : 20; f.x += P.face * (f.type === 'heavy' ? 3 : 8); if (f.type === 'heavy' && f.state !== 'walk') { f.state = 'walk'; f.cd = 30; } }
           impact(f.x, box.y);
@@ -9590,7 +9680,7 @@ function update() {
             boss.hitN = S.frame - (boss.lastHit || -999) < 60 ? (boss.hitN || 0) + 1 : 1; boss.lastHit = S.frame;
             if (boss.hitN >= 4 && boss.state === 'walk') { boss.hitN = 0; boss.state = 'tele'; boss.tele = 'high'; boss.t = (boss.rage ? BOSS_B.teleRage : BOSS_B.tele) - 16; boss.stun = 0; } // 連打への反撃(予告は短いが、怒り中でも16Fは光る)
             boss.x += P.face * 6; impact(boss.x, box.y); // 当たった音・ヒットストップ・火花(前はコメントの中に入ってしまい、動いていなかった)
-            if (boss.hp <= 0) { boss.dead = 1; addScore(5000, boss.x, boss.y - 40); S.hitStop = 30; S.shake = 20; S.flashT = 14; dust(boss.x, 22); rocks = []; P.inv = 9999; setTimeout(() => SE.clear(), 400); } // 倒した後は瓦礫も消して、やられないように
+            if (boss.hp <= 0) { boss.dead = 1; bonusVoice('win'); addScore(5000, boss.x, boss.y - 40); S.hitStop = 30; S.shake = 20; S.flashT = 14; dust(boss.x, 22); rocks = []; P.inv = 9999; setTimeout(() => SE.clear(), 400); } // 倒した後は瓦礫も消して、やられないように
 
           }
         }
@@ -9802,6 +9892,7 @@ function drawRock(x, y, s, rot) {
 function spark(x, y, c) { for (let i = 0; i < 8; i++) sparks.push({ x, y, vx: (Math.random() - 0.5) * 3, vy: -Math.random() * 2.4, t: 0, c }); }
 function addScore(n, x, y) { S.score += n; popups.push({ x, y, t: 0, s: '+' + n }); }
 function killFoe(f) {
+  playVoice('grunt_down');
   f.dead = 1; if (f.state === 'grab') releaseGrab(false);
   f.dvx = (f.x < P.x ? -1 : 1) * 3.2; f.dvy = -3.4; // 殴られた向きへ吹っ飛ぶ
   SE.ko();
@@ -9818,14 +9909,14 @@ function releaseGrab(shook) {
 }
 function damagePlayer(n, dir) {
   if (P.dead || P.inv) return;
-  P.hp -= n; P.hurt = 18; P.inv = 75; P.atk = 0; P.x += dir * 10; S.shake = 6; S.hitStop = Math.max(S.hitStop || 0, 3); SE.hurt(); // 難易度下げ:無敵50→75(以前はこの行の後半がコメントに入っていて動いていなかった)
+  P.hp -= n; P.hurt = 18; P.inv = 75; P.atk = 0; P.x += dir * 10; S.shake = 6; S.hitStop = Math.max(S.hitStop || 0, 3); SE.hurt(); bonusVoice('hurt'); // 難易度下げ:無敵50→75(以前はこの行の後半がコメントに入っていて動いていなかった)
   if (P.grabbedBy) releaseGrab(false);
   if (P.hp <= 0) killPlayer();
 }
 function killPlayer(why) {
   if (P.dead) return;
   P.hp = 0; P.dead = 1; P.air = false; P.y = GROUND; if (P.grabbedBy) releaseGrab(false);
-  S.msg = why || 'やられた…'; S.msgT = 100; SE.lose();
+  S.msg = why || 'やられた…'; S.msgT = 100; SE.lose(); bonusVoice('down');
 }
 function saveHi() { if (S.score > S.hi) { S.hi = S.score; try { localStorage.setItem('miegure_gaiden_hi', String(S.hi)); } catch (_) {} } }
 function clearEdges() { for (const k in edge) edge[k] = 0; }

@@ -24,8 +24,15 @@ STAGE 1「三重重工正門」／ STAGE 2「三重重工ダム」 ― BLACK DEA
 | `light/index.html` | Light版（絵を半分の細かさにした軽い版。オープニング動画も中に入ってる） |
 | `boss-test/index.html` | ボステスト（確認用。本編フル版から作る） |
 | `handheld/` | 携帯ゲーム機（Linux中華機など）向けのキット |
+| `voice/manifest.json` | 録音ボイスの一覧（初期は空。音声ファイルを `voice/` に置いたら `tools/gen_voice_manifest.py` で再生成する） |
+| `tools/gen_voice_manifest.py` | `voice/` 内の mp3/wav を走査して `voice/manifest.json` を書き出すスクリプト |
 | `はじめにお読みください.txt` | 遊び方の説明書 |
 
 ## 版
 
-v0.104（2026-12-11）
+v0.105（2026-12-11）― 録音ボイス対応（受け皿＋全33本を収録。`voice/` に音声ファイルを置くと、その場面だけ録音ボイスが鳴る。ファイルが無い場面・環境では今まで通り効果音のみ）
+
+## ボイス
+
+キャラクターボイスは VOICEVOX で生成しています。
+VOICEVOX:春日部つむぎ（グレーチングちゃん）／ VOICEVOX:白上虎太郎（イノブー）／ VOICEVOX:青山龍星（戦闘員）／ VOICEVOX:波音リツ（ヒステリックウェイブ）／ VOICEVOX:玄野武宏（瓦礫の王）
