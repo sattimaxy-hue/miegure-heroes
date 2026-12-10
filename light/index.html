@@ -1513,7 +1513,7 @@ function loadSeStart() {
 // voice/ フォルダに音声ファイル(mp3/wav)を置き、voice/manifest.json にファイル名の配列を書くと
 // (tools/gen_voice_manifest.py で自動生成)、その場面だけ録音ボイスが鳴る。
 // manifest が無い・空・読めない環境(file:// 等)では全部無効になり、今まで通り効果音だけになる。
-// 命名規約: gx_*/ib_*(主人公/隠しキャラ)・grunt_*(戦闘員共通)・hw_*(ヒステリックウェイブ)・kb_*(瓦礫の王)
+// 命名規約: gx_*/ib_*(主人公/隠しキャラ)・grunt_*(戦闘員A・B)・grc_*(戦闘員C・女声)・hw_*(ヒステリックウェイブ)・kb_*(瓦礫の王)
 // ファイル名末尾の _a/_b/_c は変種で、ランダムに選んで鳴らす。
 const VOICE_BASES = ['voice/', '../voice/'];
 const voiceBufs = {}; // base名(拡張子と変種サフィックスを除いた名前) -> [AudioBuffer,...]
@@ -1581,6 +1581,7 @@ function playVoice(base) {
 }
 function heroVoice(name) { return playVoice((game.hero === 'inobu' ? 'ib_' : 'gx_') + name); }
 function bonusVoice(name) { return playVoice(((typeof BONUS_HERO !== 'undefined' && BONUS_HERO === 'inobu') ? 'ib_' : 'gx_') + name); }
+function gruntVoice(e, name) { return playVoice(((e && (e.type === 'C' || e.type === 'knife')) ? 'grc_' : 'grunt_') + name); } // 戦闘員Cだけ女声: 本編は type='C'、外伝(BONUS)は type='knife'(絵はcx=C) が C 相当。他は従来の grunt
 fetchVoiceManifest();
 function unlockAudio() {
   try {
@@ -2095,7 +2096,7 @@ SPRITES.damMaskB.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAZAAAAEOCA
 
 // ===== バージョン(タイトル画面の右下に小さく出す。履歴と巻き戻しは VERSIONS.md) =====
 const GAME_LIGHT = true; // Light版
-const GAME_VERSION = 'v0.105';
+const GAME_VERSION = 'v0.106';
 // ===== 難易度(STARTの後の画面で選ぶ。選んだものはこの端末に覚えておく) =====
 // dmg=敵(ボス含む)から受けるダメージの倍率 / hp=敵とボスの体力の倍率 / cd=敵とボスが次に攻撃してくるまでの間隔の倍率
 const DIFFICULTY = {
@@ -4982,7 +4983,7 @@ function damageEnemy(e, dmg, knock, down, breakArmor) {
   }
   e.hp -= dmg;
   e.hitFlash = 8;
-  playVoice('grunt_hurt');
+  gruntVoice(e, 'hurt');
   if (knock) e.vx = (e.x < player.x ? -1 : 1) * knock * T.knockRes;
   // 仰け反り。ダウンする打撃はダウン演出に任せるのでここでは付けない
   if (!down && !e.dead) {
@@ -5017,7 +5018,7 @@ function damageEnemy(e, dmg, knock, down, breakArmor) {
   if (e.hp <= 0) killEnemy(e);
 }
 function killEnemy(e) {
-  playVoice('grunt_down');
+  gruntVoice(e, 'down');
   e.dead = true;
   e.deadTimer = 0;
   e.atkAnim = 0; // 倒れた後(しばらく残る間)に振りかけの攻撃が残らないように
@@ -5544,7 +5545,7 @@ function updateEnemies() {
         else if (player.z === 0) {
           if (e.type === 'B') e.bMove = Math.random() < 0.5 ? 'sweep' : 'slam'; // 振り下ろしか横振りか
           e.atkAnim = e.type === 'B' ? bDur(e) : T.atkDur || 30;
-          playVoice('grunt_atk');
+          gruntVoice(e, 'atk');
           e.lunge = 10;
           // 当たり判定は、振りかぶりの絵を見せてから(打撃の絵に切り替わる瞬間)
           e.atkPending = true;
@@ -9658,7 +9659,7 @@ function update() {
         for (const f of foes) {
           if (f.dead || !hitFoe(f, box)) continue;
           P.atkHit = true;
-          f.hp -= box.air ? JKICK.dmg : 1; f.flash = 6; playVoice('grunt_hurt');
+          f.hp -= box.air ? JKICK.dmg : 1; f.flash = 6; gruntVoice(f, 'hurt');
           if (f.hp <= 0) killFoe(f);
           else { f.stun = f.type === 'heavy' ? 10 : 20; f.x += P.face * (f.type === 'heavy' ? 3 : 8); if (f.type === 'heavy' && f.state !== 'walk') { f.state = 'walk'; f.cd = 30; } }
           impact(f.x, box.y);
@@ -9892,7 +9893,7 @@ function drawRock(x, y, s, rot) {
 function spark(x, y, c) { for (let i = 0; i < 8; i++) sparks.push({ x, y, vx: (Math.random() - 0.5) * 3, vy: -Math.random() * 2.4, t: 0, c }); }
 function addScore(n, x, y) { S.score += n; popups.push({ x, y, t: 0, s: '+' + n }); }
 function killFoe(f) {
-  playVoice('grunt_down');
+  gruntVoice(f, 'down');
   f.dead = 1; if (f.state === 'grab') releaseGrab(false);
   f.dvx = (f.x < P.x ? -1 : 1) * 3.2; f.dvy = -3.4; // 殴られた向きへ吹っ飛ぶ
   SE.ko();
