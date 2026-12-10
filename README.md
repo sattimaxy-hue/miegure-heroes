@@ -20,11 +20,13 @@ STAGE 1「三重重工正門」／ STAGE 2「三重重工ダム」 ― BLACK DEA
 |---|---|
 | `index.html` | 本編（画像・音・プログラムが全部この1つに入ってる） |
 | `intro.mp4` | オープニングムービー（`index.html` と同じ場所に置く） |
-| `gaiden/index.html` | ミニゲーム「ミエグレ外伝 正門突破」の単体版 |
-| `light/index.html` | Light版（絵を半分の細かさにした軽い版。オープニング動画も中に入ってる） |
-| `boss-test/index.html` | ボステスト（確認用。本編フル版から作る） |
+| `gaiden/index.html` | ミニゲーム「ミエグレ外伝 正門突破」の単体版（自動生成） |
+| `light/index.html` | Light版（絵を半分の細かさにした軽い版。オープニング動画も中に入ってる。自動生成） |
+| `boss-test/index.html` | ボステスト（確認用。自動生成） |
 | `handheld/` | 携帯ゲーム機（Linux中華機など）向けのキット |
 | `voice/manifest.json` | 録音ボイスの一覧（初期は空。音声ファイルを `voice/` に置いたら `tools/gen_voice_manifest.py` で再生成する） |
+| `tools/build.py` | 外伝・ボステスト・Light を本編と携帯機キットから作り直すスクリプト（手で直すのは `index.html` と `handheld/game.js` だけ。くわしくは VERSIONS.md の「派生版の作り方」） |
+| `tools/build_src/light_intro.mp4` | Light版に埋め込むオープニング動画の元 |
 | `tools/gen_voice_manifest.py` | `voice/` 内の mp3/wav を走査して `voice/manifest.json` を書き出すスクリプト |
 | `はじめにお読みください.txt` | 遊び方の説明書 |
 
