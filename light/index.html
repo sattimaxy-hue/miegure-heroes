@@ -121,6 +121,35 @@
     body:not(.padmode):not(.kbmode) #btnB { grid-column:1; grid-row:2; }
     body:not(.padmode):not(.kbmode) #btnA { grid-column:2; grid-row:2; }
   }
+
+  /* ===== 2026-12-11 ボタンの見た目を立体的に(押すと沈む)・縦持ちのスマホでは大きく・操作説明をキーの札で ===== */
+  .dbtn { background:linear-gradient(#3a4358,#232a3a); border:2px solid #0b0e16; box-shadow:inset 0 1px 0 rgba(255,255,255,.18), 0 3px 0 #0b0e16; color:#e8ecf4; }
+  .dpad .dcenter { background:linear-gradient(#323a4e,#232a3a); border:2px solid #0b0e16; }
+  .dpad .dbtn.on, .dbtn:active { background:linear-gradient(#ffd84a,#e8a800); color:#1a1200; border-color:#5a4000; box-shadow:inset 0 2px 3px rgba(0,0,0,.35); transform:translateY(2px); }
+  .actbtn { border:3px solid rgba(0,0,0,.55); text-shadow:0 1px 2px rgba(0,0,0,.6); font-family:'DotGothic16','Segoe UI',sans-serif; font-size:20px;
+            box-shadow:inset 0 3px 0 rgba(255,255,255,.35), inset 0 -4px 6px rgba(0,0,0,.3), 0 4px 0 rgba(0,0,0,.55); transition:transform .05s; }
+  .actbtn:active { transform:translateY(3px); box-shadow:inset 0 2px 4px rgba(0,0,0,.45), 0 1px 0 rgba(0,0,0,.55); filter:brightness(1.25); }
+  #btnA { background:radial-gradient(circle at 35% 30%, #ff7a6e 0%, #e2352f 45%, #a8191a 100%); }
+  #btnB { background:radial-gradient(circle at 35% 30%, #7ab8ff 0%, #2f7fe2 45%, #164a9e 100%); }
+  #btnC { background:radial-gradient(circle at 35% 30%, #7fe39a 0%, #2fa84f 45%, #15702e 100%); }
+  #controls { background:linear-gradient(#141c2c,#0b111c); }
+  .gbbtn { box-shadow:0 2px 0 rgba(0,0,0,.5); }
+  .gbbtn:active { transform:translateY(2px); box-shadow:none; }
+  @media (orientation: portrait) {
+    body:not(.padmode):not(.kbmode) #controls { padding:6vh 26px 5vh; }
+    body:not(.padmode):not(.kbmode) .dpad { transform:scale(1.3); transform-origin:left center; margin-left:2px; }
+    body:not(.padmode):not(.kbmode) .actbtns { display:grid; grid-template-columns:60px 60px; grid-template-rows:60px 60px; gap:10px 14px;
+      transform:scale(1.2); transform-origin:right center; }
+    body:not(.padmode):not(.kbmode) .actbtn { width:60px; height:60px; margin:0 !important; }
+    body:not(.padmode):not(.kbmode) #btnC { grid-column:2; grid-row:1; }
+    body:not(.padmode):not(.kbmode) #btnB { grid-column:1; grid-row:2; }
+    body:not(.padmode):not(.kbmode) #btnA { grid-column:2; grid-row:2; }
+  }
+  #hint .k { display:inline-block; min-width:20px; padding:1px 6px; margin:0 3px 0 0; border:1px solid #56607a; border-bottom-width:2px; border-radius:4px;
+             background:#1b2232; color:#e8ecf4; font-family:'DotGothic16',monospace; font-size:11px; line-height:15px; text-align:center; }
+  #hint .g { display:inline-block; margin:2px 10px 2px 0; white-space:nowrap; }
+  body:not(.kbmode) #hint .kbonly { display:none; }
+  body.kbmode #hint { font-size:12px; color:#aeb8cc; padding:4px 10px 6px; }
 </style>
 <link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
 </head>
@@ -163,7 +192,7 @@
     </div>
   </div>
   <div id="sysbar"><div class="gbbtn" id="btnPause" role="button" aria-label="ポーズ(一時停止)">Ⅱ</div><div class="gbbtn" id="btnBGM" role="button" aria-label="BGMのオン・オフ">♪</div><div class="gbbtn" id="btnGB" role="button" aria-label="BGMの音色を切り替え(スーファミ風・ゲームボーイ風)">SFC</div></div>
-  <div id="hint">↑↓=奥/手前に自由移動 / →→・←←=ダッシュ(走りながらA=体当たり) / A=攻撃(3連) / B=ガード(押した瞬間=カウンター) / C=ジャンプ / 掴み中:A=ヒザ、逆方向+A=投げ / ガード中A=必殺技 / くらわずに倒し続けるとコンボボーナス</div>
+  <div id="hint"><span class="g"><span class="k">↑↓←→</span>移動</span><span class="g"><span class="k">→→</span>ダッシュ</span><span class="g"><span class="k">A</span>攻撃(3連)</span><span class="g"><span class="k">B</span>ガード(押した瞬間=カウンター)</span><span class="g"><span class="k">C</span>ジャンプ</span><span class="g"><span class="k">B</span>+<span class="k">A</span>必殺技</span><span class="g">掴み中 <span class="k">A</span>ヒザ／逆方向+<span class="k">A</span>投げ</span><span class="g kbonly">キーボード：<span class="k">Z</span>=A <span class="k">X</span>=B <span class="k">C</span>=C <span class="k">P</span>=ポーズ</span></div>
 </div>
 
 <script>
@@ -1991,7 +2020,7 @@ SPRITES.damMaskB.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAZAAAAEOCA
 
 // ===== バージョン(タイトル画面の右下に小さく出す。履歴と巻き戻しは VERSIONS.md) =====
 const GAME_LIGHT = true; // Light版
-const GAME_VERSION = 'v0.103';
+const GAME_VERSION = 'v0.104';
 // ===== 難易度(STARTの後の画面で選ぶ。選んだものはこの端末に覚えておく) =====
 // dmg=敵(ボス含む)から受けるダメージの倍率 / hp=敵とボスの体力の倍率 / cd=敵とボスが次に攻撃してくるまでの間隔の倍率
 const DIFFICULTY = {
@@ -3608,21 +3637,86 @@ function rankList() {
   while (list.length < RANK_MAX) list = list.concat([{ name: '---', score: -1 }]);
   return list;
 }
+// ===== 2026-12-11 ランキング・名前入力の画面の見た目(夜空のグラデーション・パネル・見出し) =====
+function drawArcadeBg(t) {
+  const g = ctx.createRadialGradient(W / 2, H * 0.42, 40, W / 2, H * 0.5, W * 0.75);
+  g.addColorStop(0, '#16205a');
+  g.addColorStop(0.55, '#090d2a');
+  g.addColorStop(1, '#000005');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  drawStars(t);
+  // 下のほうに奥へ伸びる格子(レトロなゲームの床)
+  ctx.save();
+  ctx.strokeStyle = 'rgba(90,120,255,0.16)';
+  ctx.lineWidth = 1;
+  const hz = H * 0.72;
+  for (let i = -10; i <= 10; i++) { ctx.beginPath(); ctx.moveTo(W / 2 + i * 26, hz); ctx.lineTo(W / 2 + i * 140, H); ctx.stroke(); }
+  for (let k = 0; k < 7; k++) { const y = hz + Math.pow((k + ((t * 0.02) % 1)) / 7, 2) * (H - hz); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  ctx.restore();
+  // 走査線
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  for (let y = 0; y < H; y += 3) ctx.fillRect(0, y, W, 1);
+}
+function arcadePanel(x, y, w, h, col) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(6,10,32,0.82)';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 4.5, y + 4.5, w - 9, h - 9);
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  // 四隅の飾り
+  ctx.fillStyle = col;
+  [[x, y], [x + w - 10, y], [x, y + h - 10], [x + w - 10, y + h - 10]].forEach(([cx, cy]) => ctx.fillRect(cx, cy, 10, 10));
+  ctx.restore();
+}
+function arcadeTitle(txt, x, y, px, col) {
+  ctx.save();
+  ctx.font = px + "px 'DotGothic16', 'Courier New', monospace";
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(4, px * 0.18);
+  ctx.strokeStyle = '#000';
+  ctx.strokeText(txt, x, y + 3);
+  ctx.strokeStyle = '#3a1a00';
+  ctx.strokeText(txt, x, y);
+  ctx.shadowColor = col;
+  ctx.shadowBlur = 14;
+  const g = ctx.createLinearGradient(0, y - px / 2, 0, y + px / 2);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(0.45, col);
+  g.addColorStop(1, col);
+  ctx.fillStyle = g;
+  ctx.fillText(txt, x, y);
+  ctx.restore();
+}
+const MEDAL_COLS = ['#ffd23f', '#d8e0ea', '#e0904a'];
+function drawMedal(x, y, i) {
+  ctx.save();
+  ctx.fillStyle = '#000';
+  ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = MEDAL_COLS[i];
+  ctx.beginPath(); ctx.arc(x, y, 6.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  ctx.beginPath(); ctx.arc(x - 2, y - 2, 2.2, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
 function drawHiScores() {
   const t = game.attractT || 0;
   const hl = game.state === 'hiscore' ? game.hlRank : -1;
   ctx.save();
   ctx.setTransform(RS, 0, 0, RS, 0, 0);
   ctx.globalAlpha = 1;
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, W, H);
-  drawStars(t);
+  drawArcadeBg(t);
+  arcadePanel(W / 2 - 280, 70, 560, 76 + RANK_MAX * 36, '#f5b800');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = "bold 34px 'Arial Black', 'Courier New', monospace";
-  ctx.fillStyle = '#f5b800';
-  ctx.fillText('BEST 10', W / 2, 46);
-  ctx.font = "bold 14px 'Courier New', monospace";
+  arcadeTitle('BEST 10', W / 2, 40, 42, '#ffc21a');
+  ctx.font = "14px 'DotGothic16', 'Courier New', monospace";
   ctx.fillStyle = '#8fa0c8';
   ctx.textAlign = 'left';
   ctx.fillText('RANK', W / 2 - 250, 90);
@@ -3635,12 +3729,14 @@ function drawHiScores() {
   list.forEach((r, i) => {
     if (t < 20 + i * 8) return; // 1行ずつ順番に出す
     const y = 124 + i * 36;
+    if (i % 2 === 0) { ctx.fillStyle = 'rgba(120,150,255,0.07)'; ctx.fillRect(W / 2 - 268, y - 16, 536, 32); }
+    if (i < 3 && r.score >= 0) drawMedal(W / 2 - 262 + 0, y, i);
     if (i === hl) {
       ctx.fillStyle = 'rgba(245,184,0,0.18)';
       ctx.fillRect(W / 2 - 266, y - 16, 532, 32);
       if (Math.floor(t / 8) % 2) return; // 登録した行は点滅
     }
-    ctx.font = "bold 22px 'Courier New', monospace";
+    ctx.font = "22px 'DotGothic16', 'Courier New', monospace";
     ctx.fillStyle = i === 0 || i === hl ? RANK_COLORS[Math.floor(t / 6) % 8] : RANK_COLORS[i];
     ctx.textAlign = 'left';
     ctx.fillText(RANK_ORDS[i], W / 2 - 250, y);
@@ -3650,14 +3746,14 @@ function drawHiScores() {
     ctx.fillText(String(r.name || '???').slice(0, 3), W / 2 + 110, y);
     const tag = DIFF_TAG[r.diff];
     if (tag && r.score >= 0) {
-      ctx.font = "bold 13px 'Arial Black', sans-serif";
+      ctx.font = "13px 'DotGothic16', sans-serif";
       ctx.fillStyle = tag.c;
       ctx.fillText(tag.t, W / 2 + 190, y + 1);
     }
   });
   if (Math.floor(t / 30) % 2 === 0) {
     ctx.textAlign = 'center';
-    ctx.font = "bold 18px 'Arial Black', sans-serif";
+    ctx.font = "18px 'DotGothic16', sans-serif";
     ctx.fillStyle = '#ffffff';
     ctx.fillText(game.state === 'title' ? 'PUSH START' : game.state === 'hiscore' ? 'PUSH A BUTTON' : 'A / B : BACK', W / 2, H - 30);
   }
@@ -8493,7 +8589,7 @@ function hudText(hc, str, x, y, font, fill, align, stroke) {
 function drawHUDBand(hc) {
   // 2026-10-31 ファイナルファイト風:帯は敷かず、上の方だけうっすら暗くして文字とバーを黒フチで直接のせる
   const sh = hc.createLinearGradient(0, 0, 0, HUD_H + 22);
-  sh.addColorStop(0, 'rgba(0,0,0,0.42)');
+  sh.addColorStop(0, 'rgba(0,0,0,0.52)'); // 2026-12-11 少し濃く(文字を読みやすく)
   sh.addColorStop(1, 'rgba(0,0,0,0)');
   hc.fillStyle = sh;
   hc.fillRect(0, 0, W, HUD_H + 22);
@@ -8555,7 +8651,8 @@ function drawHUDBand(hc) {
   hc.fillRect(LX, GY, GW, GH);
   hc.fillStyle = ready ? '#7dffd0' : '#3fb8ff';
   hc.fillRect(LX, GY, GW * Math.min(1, player.specialGauge / SPECIAL_SPEC.cost), GH);
-  hudText(hc, ready && animTick % 30 < 18 ? 'READY! ガード中にA' : 'DEFENSE!!', LX + GW + 6, GY + 6, PF(12), ready ? '#7dffd0' : '#8fd8ff', 'left', 3);
+  // 2026-12-11 前は「READY! ガード中にA」が長くて右の残機「=3」と重なっていた → 短く「READY! B+A」(B=ガード中にA)
+  hudText(hc, ready ? (animTick % 30 < 18 ? 'READY! B+A' : '') : 'DEFENSE!!', LX + GW + 6, GY + 6, PF(12), ready ? '#7dffd0' : '#8fd8ff', 'left', 3);
 
   // ---- 左上の下:殴っている相手(ボスがいる時はボス)の名前と体力 ----
   const tg = hudTarget();
@@ -9075,22 +9172,19 @@ function drawEntry() {
   ctx.save();
   ctx.setTransform(RS, 0, 0, RS, 0, 0);
   ctx.globalAlpha = 1;
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, W, H);
-  drawStars(t);
+  drawArcadeBg(t);
+  arcadePanel(W / 2 - 250, 356, 500, 162, '#5ad1ff');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = "bold 36px 'Arial Black', 'Courier New', monospace";
-  ctx.fillStyle = RANK_COLORS[Math.floor(t / 6) % 8];
-  ctx.fillText('CONGRATULATIONS!', W / 2, 44);
-  ctx.font = "bold 20px 'Courier New', monospace";
+  arcadeTitle('CONGRATULATIONS!', W / 2, 42, 40, RANK_COLORS[Math.floor(t / 6) % 8]);
+  ctx.font = "20px 'DotGothic16', 'Courier New', monospace";
   ctx.fillStyle = '#ffffff';
   ctx.fillText('YOU ARE ' + RANK_ORDS[Math.min(en.rank, 9)] + ' RANK', W / 2, 88);
   ctx.fillStyle = '#ffe97a';
   ctx.fillText('SCORE ' + String(game.score).padStart(8, '0'), W / 2, 116);
   const tag = DIFF_TAG[game.diff];
   if (tag) {
-    ctx.font = "bold 13px 'Arial Black', sans-serif";
+    ctx.font = "13px 'DotGothic16', sans-serif";
     ctx.fillStyle = tag.c;
     ctx.fillText(tag.t + '  (SCORE x' + (DIFF().score || 1) + ')', W / 2, 140);
   }
@@ -9098,35 +9192,38 @@ function drawEntry() {
   if (!en.done) {
     const left = Math.max(0, Math.ceil((ENTRY.secs * 60 - t) / 60));
     ctx.textAlign = 'right';
-    ctx.font = "bold 16px 'Courier New', monospace";
+    ctx.font = "16px 'DotGothic16', 'Courier New', monospace";
     ctx.fillStyle = left <= 5 && t % 30 < 15 ? '#ff5a5a' : '#8fa0c8';
     ctx.fillText('TIME ' + String(left).padStart(2, '0'), W - 20, 24);
     ctx.textAlign = 'center';
   }
-  ctx.font = "bold 18px 'Arial Black', sans-serif";
+  ctx.font = "18px 'DotGothic16', sans-serif";
   ctx.fillStyle = '#5ad1ff';
   ctx.fillText(en.done ? 'THANK YOU!' : 'ENTER YOUR INITIALS', W / 2, 180);
   // 3つの枠
   for (let i = 0; i < 3; i++) {
     const cx = W / 2 + (i - 1) * 88, cy = 254;
     const cur = !en.done && i === en.pos;
-    ctx.fillStyle = cur ? 'rgba(245,184,0,0.16)' : 'rgba(80,100,170,0.12)';
+    const bg = ctx.createLinearGradient(0, cy - 42, 0, cy + 42);
+    bg.addColorStop(0, cur ? 'rgba(255,210,60,0.30)' : 'rgba(90,120,200,0.22)');
+    bg.addColorStop(1, cur ? 'rgba(120,70,0,0.25)' : 'rgba(10,16,50,0.5)');
+    ctx.fillStyle = bg;
     ctx.fillRect(cx - 34, cy - 42, 68, 84);
     ctx.lineWidth = 3;
     ctx.strokeStyle = cur ? (t % 20 < 12 ? '#f5b800' : '#7a5c00') : '#3a4a80';
     ctx.strokeRect(cx - 34, cy - 42, 68, 84);
-    ctx.font = "bold 58px 'Courier New', monospace";
+    ctx.font = "58px 'DotGothic16', 'Courier New', monospace";
     ctx.fillStyle = en.done ? RANK_COLORS[Math.floor(t / 4) % 8] : cur ? '#ffffff' : i < en.pos ? '#ffe97a' : '#8fa0c8';
     ctx.fillText(en.name[i], cx, cy + 3);
     if (cur) {
-      ctx.font = 'bold 16px sans-serif';
+      ctx.font = "16px 'DotGothic16', sans-serif";
       ctx.fillStyle = '#f5b800';
       ctx.fillText('▲', cx, cy - 56);
       ctx.fillText('▼', cx, cy + 56);
     }
   }
   if (!en.done) {
-    ctx.font = "13px 'Hiragino Kaku Gothic ProN', sans-serif";
+    ctx.font = "14px 'DotGothic16', 'Hiragino Kaku Gothic ProN', sans-serif";
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
     ctx.fillText('↑↓ 文字をえらぶ　／　A 決定　／　B もどる', W / 2, 336);
   }
@@ -9142,7 +9239,7 @@ function drawEntry() {
       ctx.fillStyle = 'rgba(245,184,0,0.18)';
       ctx.fillRect(W / 2 - 230, y - 14, 460, 28);
     }
-    ctx.font = "bold 19px 'Courier New', monospace";
+    ctx.font = "19px 'DotGothic16', 'Courier New', monospace";
     ctx.fillStyle = e.me ? (t % 16 < 10 ? '#ffe97a' : '#ffffff') : '#8fa0c8';
     ctx.textAlign = 'left';
     ctx.fillText(RANK_ORDS[i], W / 2 - 214, y);
@@ -9152,7 +9249,7 @@ function drawEntry() {
     ctx.fillText(String(e.name).slice(0, 3), W / 2 + 104, y);
     const tg = DIFF_TAG[e.diff];
     if (tg) {
-      ctx.font = "bold 12px 'Arial Black', sans-serif";
+      ctx.font = "12px 'DotGothic16', sans-serif";
       ctx.fillStyle = tg.c;
       ctx.fillText(tg.t, W / 2 + 160, y + 1);
     }
