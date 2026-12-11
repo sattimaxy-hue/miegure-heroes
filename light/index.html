@@ -2097,7 +2097,7 @@ SPRITES.damMaskB.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAZAAAAEOCA
 
 // ===== バージョン(タイトル画面の右下に小さく出す。履歴と巻き戻しは VERSIONS.md) =====
 const GAME_LIGHT = true; // Light版
-const GAME_VERSION = 'v0.108';
+const GAME_VERSION = 'v0.109';
 // ===== 難易度(STARTの後の画面で選ぶ。選んだものはこの端末に覚えておく) =====
 // dmg=敵(ボス含む)から受けるダメージの倍率 / hp=敵とボスの体力の倍率 / cd=敵とボスが次に攻撃してくるまでの間隔の倍率
 const DIFFICULTY = {
@@ -2358,13 +2358,13 @@ const ENEMY_TYPES = {
     getupImgs: ['axGetup1', 'axGetup2', 'axGetup3', 'axGetup4', 'axGetup5', 'axGetup6', 'axGetup7'], // 起き上がり(先頭は倒れた絵)
     // 新シート(BLACK Death版)
     idle: ['axIdle1', 'axIdle2', 'axIdle3', 'axIdle2'], // 2026-10-09 描き直し版の待機3コマを往復(1→2→3→2)で再生
-    walk: ['axRun1', 'axRun2', 'axRun3', 'axRun4', 'axRun5', 'axRun6', 'axRun7', 'axRun8', 'axRun9'], // 離れている時(runDist以上)は前傾の走り9コマで駆け寄る(2026-10-09 描き直し版)
+    walk: ['axRun1', 'axRun2', 'axRun3', 'axRun4', 'axRun5', 'axRun6', 'axRun7', 'axRun8'], // 離れている時(runDist以上)は前傾の走り8コマで駆け寄る(2026-10-09 描き直し版。2026-12-11: 9コマ目は正面の絵だったのでサイクルから除外)
     walkFront: ['axWalkF1', 'axWalkF2', 'axWalkF3', 'axWalkF4', 'axWalkF5', 'axWalkF6', 'axWalkF7', 'axWalkF8', 'axWalkF9'], // 2026-10-09 描き直し版の歩き9コマ。横移動・奥行き移動とも共用
     strideSide: 8.6, // 9コマ1周期が約77px。2026-10-13 Aを150cm(グレーチングちゃんと同じ背丈)にした分、歩幅も小さく
     strideFront: 6.0,
     runDist: 260, // プレイヤーからこれ以上離れている時だけ前傾の走り絵で駆け寄る(Aだけ)
     runSpeed: 3.6, // 走っている間の速さ(歩きの約2.4倍)
-    strideRun: 12.8, // 走り9コマ1周期で約115px(150cmに合わせて縮小)。速く走っても脚が空回りしない値
+    strideRun: 12.8, // 走り8コマ1周期で約102px。速く走っても脚が空回りしない値
     atkImg: 'axHit1',
     atkImg2: 'axWind1',
     atkWind: ['axWind1', 'axWind2'], // 振りかぶり
@@ -2375,7 +2375,7 @@ const ENEMY_TYPES = {
     fallImg: 'axFall1',
     grabImg: 'axGrab1',
     thrownImg: 'axThrown1',
-    deathFrames: ['axDeath1', 'axDeath2', 'axDeath3', 'axDeath4', 'axDeath5', 'axDeath6'],
+    deathFrames: ['axDeath1', 'axDeath3', 'axDeath2', 'axDeath4', 'axDeath5', 'axDeath6'], // 2026-12-11 コマ順修正(2と3が逆で、倒れた後に起き上がって見えた)
     score: 200,
   },
   B: {
@@ -2412,7 +2412,8 @@ const ENEMY_TYPES = {
     fallImg: 'bxFall1', // ダウン直後の崩れ落ち
     grabImg: 'bxGrab1',
     thrownImg: 'bxThrown1',
-    deathFrames: ['bxDeath1', 'bxDeath2', 'bxDeath3', 'bxDeath4', 'bxDeath5'],
+    deathFrames: ['bxFall1', 'bxDown1', 'bxDeath1', 'bxDeath2', 'bxDeath3', 'bxDeath4', 'bxDeath5'], // 2026-12-11 先頭に落下→着地を足して倒れ込みに
+    deathDur: 45,
     score: 400,
   },
   C: {
@@ -3025,7 +3026,7 @@ const KB_MOTION = { dashF: 9, blend: 5, lean: 0.05, lunge: 26, ghost: 5 };
 //   chunks:BREAK!で飛び散る塊の数 / crumble:小石がこぼれる間隔(F。[2段階目, 3段階目]) / cracks:段階ごとに増えるヒビの本数
 const KB_BREAK = { at: [0.75, 0.5, 0.25], shrink: 0.025, chunks: 5, crumble: [34, 16], cracks: [5, 6, 7] };
 const HW_OUTLINE = { rgb: [20, 26, 60], cut: 130, fill: 3, mode: 'soft', alpha: 0.4, width: 1 }; // mode:'none'=線なし / 'soft'=ごく細い半透明の線(2026-11-26 太い線をやめた)
-const BOSS_DEATH_SEQ = ['kbHurtL2', 'kbHurtL3', 'kbDeath1', 'kbDeath2', 'kbDeath3', 'kbDeath4', 'kbDeath5', 'kbDeath6', 'kbDeath7', 'kbDeath8'];
+const BOSS_DEATH_SEQ = ['kbHurtL2', 'kbHurtL3', 'kbDeath3', 'kbDeath4', 'kbDeath5', 'kbDeath6', 'kbDeath7', 'kbDeath8']; // 2026-12-11 Death1/2(直立)を外し、のけぞりから直接崩壊へ(登場時の集合演出 GATHER は逆再生のまま変更なし)
 function seqFrame(prefix, n, p) {
   return prefix + (1 + Math.min(n - 1, Math.max(0, Math.floor(p * n))));
 }
@@ -4594,8 +4595,14 @@ function update() {
         // 投げの溜め:相手を引き込んでから少し持ち上げ、溜め終わりで放る(この間はボタンを受け付けない)
         player.throwWind--;
         const p = 1 - player.throwWind / THROW_WIND;
-        g.x = player.x + player.facing * (GRAB_SPEC.holdDist - 10 * Math.min(1, p * 2));
-        g.z = GRAB_SPEC.lift + 16 * Math.max(0, p * 2 - 1);
+        if (player.throwDir !== player.facing) {
+          // 背後投げ:溜めの間に頭上へ担ぎ上げる(放つ瞬間に敵がワープして見えないように。2026-12-11)
+          g.x = player.x + player.facing * GRAB_SPEC.holdDist * (1 - p);
+          g.z = GRAB_SPEC.lift + (THROW_FLY.backLift - GRAB_SPEC.lift) * p * p;
+        } else {
+          g.x = player.x + player.facing * (GRAB_SPEC.holdDist - 10 * Math.min(1, p * 2));
+          g.z = GRAB_SPEC.lift + 16 * Math.max(0, p * 2 - 1);
+        }
         keys['A_edge'] = false;
         keys['B_edge'] = false;
         if (player.throwWind === 0) throwEnemy(g, player.throwDir);
@@ -4914,9 +4921,21 @@ function throwEnemy(e, dir) {
   e.spin = 0;
   e.spinning = true;
   if (dir !== player.facing) {
-    // 背後投げ:いったん頭上に担いでから後ろへ放る
-    e.x = player.x;
-    e.z = THROW_FLY.backLift;
+    // 背後投げ:頭上に担いでから後ろへ放る。既に頭上にいる時(グレーチングの溜め経由)はそのまま放ち、
+    // そうでない時(イノブーの即投げ)は放つ前に8Fかけて担ぎ上げる(ワープ防止。2026-12-11)
+    if (Math.abs(e.x - player.x) < 6 && e.z >= THROW_FLY.backLift - 2) {
+      e.x = player.x;
+      e.z = THROW_FLY.backLift;
+    } else {
+      e.liftT = e.liftMax = 8;
+      e.liftFromX = e.x;
+      e.liftFromZ = e.z;
+      e.liftDir = dir;
+      e.vx = 0;
+      e.vz = 0;
+      e.flying = false;
+      e.spinning = false;
+    }
   } else e.z = Math.max(e.z, 16);
   player.facing = dir;
   player.throwAnim = GRAB_SPEC.throwAnim;
@@ -5370,6 +5389,22 @@ function updateEnemies() {
     if (e.hitFlash > 0) e.hitFlash--;
     if (e.recoil > 0) e.recoil--;
     if (e.stun > 0) e.stun--;
+    if (e.liftT > 0) {
+      // 背後投げの担ぎ上げ中:保持位置から頭上へ滑らかに運び、終わった瞬間に後ろへ放つ
+      e.liftT--;
+      const lq = 1 - e.liftT / e.liftMax;
+      e.x = e.liftFromX + (player.x - e.liftFromX) * lq;
+      e.z = e.liftFromZ + (THROW_FLY.backLift - e.liftFromZ) * lq * lq;
+      if (e.liftT === 0) {
+        e.x = player.x;
+        e.z = THROW_FLY.backLift;
+        e.vx = e.liftDir * THROW_FLY.vx;
+        e.vz = THROW_FLY.vz;
+        e.flying = true;
+        e.spinning = true;
+        e.spin = 0;
+      }
+    }
     if (e.spinning) {
       // 投げられて回転中(以前は描画の中で回していた)
       e.spin = (e.spin || 0) + 0.28;
@@ -5382,7 +5417,7 @@ function updateEnemies() {
     e.x += e.vx;
     // 投げ飛ばされて宙を飛んでいる間は横の勢いが落ちない(大きな放物線で遠くまで飛ぶ)。地面では滑って止まる
     if (!(e.flying && e.z > 0)) e.vx *= 0.88;
-    if (e.z > 0 || e.vz !== 0) {
+    if ((e.z > 0 || e.vz !== 0) && !(e.liftT > 0)) {
       e.z += e.vz;
       e.vz -= 0.5;
       if (e.z <= 0) {
@@ -7852,7 +7887,7 @@ function gruntSprite(e) {
   const T = ENEMY_TYPES[e.type] || ENEMY_TYPES.A;
   if (e.dead && T.deathFrames) {
     const n = T.deathFrames.length;
-    return T.deathFrames[Math.min(n - 1, Math.floor((e.deadTimer / 30) * n))];
+    return T.deathFrames[Math.min(n - 1, Math.floor((e.deadTimer / (T.deathDur || 30)) * n))];
   }
   if (e.spinning && T.thrownImg) return T.thrownImg;
   if (e.down > 0 && T.fallImg && (e.downT || 0) < 8) return T.fallImg;
