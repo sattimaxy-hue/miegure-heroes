@@ -2169,6 +2169,18 @@ function enhanceHW(g, w, h) {
   }
   g.putImageData(id, 0, 0);
 }
+// 2026-12-20 最適化:読み込み時の絵の補正は、まとめてやると起動直後に画面が固まる(遅い端末で1秒前後)。
+// 1回に数ミリ秒ずつ順番にやる。ボスが出る前に終わっていなければ、その時に残りを一気に済ませる
+const SPRITE_PROC = { q: [], timer: 0 };
+function spriteProcStep() {
+  SPRITE_PROC.timer = 0;
+  const t0 = performance.now();
+  while (SPRITE_PROC.q.length && performance.now() - t0 < 6) SPRITE_PROC.q.shift()();
+  if (SPRITE_PROC.q.length) SPRITE_PROC.timer = setTimeout(spriteProcStep, 0);
+}
+function spriteProcFlush() {
+  while (SPRITE_PROC.q.length) SPRITE_PROC.q.shift()();
+}
 function processSprite(key, opt) {
   const img = SPRITES[key];
   if (!img) return;
@@ -2192,8 +2204,9 @@ function processSprite(key, opt) {
     c.complete = true;
     SPRITES[key] = c;
   };
-  if (img.complete && img.naturalWidth) make();
-  else img.addEventListener('load', make);
+  const queue = () => { SPRITE_PROC.q.push(make); if (!SPRITE_PROC.timer) SPRITE_PROC.timer = setTimeout(spriteProcStep, 0); };
+  if (img.complete && img.naturalWidth) queue();
+  else img.addEventListener('load', queue);
 }
 const HW_FEATHER_B = { hwWin: 0.15, hwDash: 0.17, hwHurt: 0.1 }; // 足元の水・水しぶきが四角く切れるコマの下端フェード
 Object.keys(SPRITES).forEach((k) => {
@@ -2204,7 +2217,7 @@ for (let i = 1; i <= 8; i++) processSprite('ibSpecial' + i, { l: 0.13, r: 0.13 }
 
 
 // ===== バージョン(タイトル画面の右下に小さく出す。履歴と巻き戻しは VERSIONS.md) =====
-const GAME_VERSION = 'v0.110';
+const GAME_VERSION = 'v0.111';
 // ===== 難易度(STARTの後の画面で選ぶ。選んだものはこの端末に覚えておく) =====
 // dmg=敵(ボス含む)から受けるダメージの倍率 / hp=敵とボスの体力の倍率 / cd=敵とボスが次に攻撃してくるまでの間隔の倍率
 const DIFFICULTY = {
@@ -6398,6 +6411,7 @@ function hwKey() {
   return HW_STANCE.key; // 止まっている時は横向きの構え(呼吸は drawHW で)
 }
 function drawHW(ox) {
+  if (SPRITE_PROC.q.length) spriteProcFlush(); // 補正前の絵で描かないように
   const b = boss;
   const sx = b.x - cameraX + ox + (hitStop > 0 && b.hitFlash > 0 && !(b.dying > 0) ? (hitStop % 2 ? 3 : -3) : 0); // 殴られて止まっている間は小刻みに震える
   const sc = hwSc();
@@ -6407,10 +6421,11 @@ function drawHW(ox) {
   if (b.st === 'intro' && b.t < HW.descend + 40) drawHWHalo(sx, b.y - z, sc, b.t);
   ctx.save();
   if (b.dying > 0 && b.dying < 40) ctx.globalAlpha = b.dying / 40;
-  if (b.rage && !(b.dying > 0)) ctx.filter = 'saturate(1.4) brightness(1.08)';
+  let hwF = null; // 色フィルター(絵の方にかける)
+  if (b.rage && !(b.dying > 0)) hwF = 'saturate(1.4) brightness(1.08)';
   const bob = b.st === 'intro' && z > 0 ? Math.sin(b.t / 12) * 4 : 0;
   // 被弾:点滅で半透明にすると消えたように見えるので、一瞬白っぽく光らせるだけにする
-  if (b.hitFlash > 0 && !(b.dying > 0) && b.hitFlash % 4 < 2) ctx.filter = 'brightness(1.8) saturate(0.6)';
+  if (b.hitFlash > 0 && !(b.dying > 0) && b.hitFlash % 4 < 2) hwF = 'brightness(1.8) saturate(0.6)';
   // 体の動き(止まった絵が続く所):溜めで沈む・放つ瞬間に踏み込む・柱を呼ぶ間の揺れ
   let mx = 0, my = 0;
   if (b.st === 'move' && !(b.dying > 0)) {
@@ -6434,7 +6449,9 @@ function drawHW(ox) {
   if (b.blendT > 0 && b.blendKey && !(b.dying > 0)) {
     ctx.save();
     ctx.globalAlpha *= (b.blendT / (HW_MOTION.blend + 1)) * 0.7;
+    drawSprite.img = filteredImg(SPRITES[b.blendKey], hwF);
     drawSprite(b.blendKey, sx + mx, b.y - z + bob + my, sc, b.face, 0, null, false);
+    drawSprite.img = null;
     ctx.restore();
     if (!game.paused) b.blendT--;
   }
@@ -6460,8 +6477,7 @@ function drawHW(ox) {
     ctx.translate(-(sx + mx), -fy);
   }
   if (flipK !== 1) { ctx.save(); ctx.translate(sx + mx, 0); ctx.scale(flipK, 1); ctx.translate(-(sx + mx), 0); }
-  drawHWOutline(key, sx + mx, b.y - z + bob + my, sc, b.face); // 水の背景に溶けないよう、ふちどり
-  drawSprite(key, sx + mx, b.y - z + bob + my, sc, b.face, 0, null, false);
+  drawHWOutlined(key, sx + mx, b.y - z + bob + my, sc, b.face, hwF); // 水の背景に溶けないよう、ふちどり付きで描く
   if (flipK !== 1) ctx.restore();
   if (stance) ctx.restore();
   ctx.restore();
@@ -6490,6 +6506,7 @@ function drawHW(ox) {
 const HW_SIL = {};
 function hwSilhouette(key) {
   if (HW_SIL[key]) return HW_SIL[key];
+  if (SPRITE_PROC.q.length) spriteProcFlush(); // 輪郭は補正後の絵から作る
   const img = SPRITES[key];
   if (!img || !img.complete || !img.naturalWidth) return null;
   const w = img.naturalWidth, h = img.naturalHeight;
@@ -6501,50 +6518,81 @@ function hwSilhouette(key) {
   try { m = g.getImageData(0, 0, w, h); } catch (e) { return null; }
   // 1) 形:薄いしぶきは外す 2) 外から届かない穴(髪のすき間)は全部埋める 3) 外側に細い帯を作る(=輪郭線。髪のすき間には出ない)
   let a = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) a[i] = m.data[i * 4 + 3] > HW_OUTLINE.cut ? 1 : 0;
+  { const D = m.data, cut = HW_OUTLINE.cut; for (let i = 0; i < w * h; i++) a[i] = D[i * 4 + 3] > cut ? 1 : 0; }
+  // 2026-12-20 最適化:太らせる/細らせる処理を「区間の合計」で一気に数える方式に(結果は前と同じ。計算は数倍速い)
   const pass = (src, R, grow, horiz) => {
-    const out = new Uint8Array(w * h);
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        let v = grow ? 0 : 1;
-        for (let k = -R; k <= R; k++) {
-          const xx = horiz ? x + k : x, yy = horiz ? y : y + k;
-          const s = xx < 0 || yy < 0 || xx >= w || yy >= h ? 0 : src[yy * w + xx];
-          if (grow ? s : !s) { v = grow ? 1 : 0; break; }
-        }
-        out[y * w + x] = v;
+    const out = new Uint8Array(w * h), n = horiz ? w : h, lines = horiz ? h : w, step = horiz ? 1 : w, full = 2 * R + 1;
+    const P = new Int32Array(n + 1);
+    for (let l = 0; l < lines; l++) {
+      const base = horiz ? l * w : l;
+      for (let i = 0; i < n; i++) P[i + 1] = P[i] + src[base + i * step];
+      for (let i = 0; i < n; i++) {
+        const lo = i - R, hi = i + R;
+        let v;
+        if (grow) v = P[Math.min(n, hi + 1)] - P[Math.max(0, lo)] > 0 ? 1 : 0;
+        else v = lo < 0 || hi >= n ? 0 : P[hi + 1] - P[lo] === full ? 1 : 0; // はみ出す所は「無い」扱い(前と同じ)
+        out[base + i * step] = v;
       }
+    }
     return out;
   };
   const R = HW_OUTLINE.fill;
   a = pass(pass(pass(pass(a, R, true, true), R, true, false), R, false, true), R, false, false);
   // 外から塗りつぶし:たどり着けない所は中身
-  const outside = new Uint8Array(w * h), st = [];
-  for (let x = 0; x < w; x++) { st.push(x, (h - 1) * w + x); }
-  for (let y = 0; y < h; y++) { st.push(y * w, y * w + w - 1); }
-  while (st.length) {
-    const i = st.pop();
-    if (outside[i] || a[i]) continue;
-    outside[i] = 1;
-    const x = i % w, y = (i / w) | 0;
-    if (x > 0) st.push(i - 1);
-    if (x < w - 1) st.push(i + 1);
-    if (y > 0) st.push(i - w);
-    if (y < h - 1) st.push(i + w);
+  const outside = new Uint8Array(w * h), st = new Int32Array(w * h);
+  let sp = 0;
+  const visit = (i) => { if (!outside[i] && !a[i]) { outside[i] = 1; st[sp++] = i; } }; // 入れる時に印を付けるので、同じ点は1回だけ
+  for (let x = 0; x < w; x++) { visit(x); visit((h - 1) * w + x); }
+  for (let y = 0; y < h; y++) { visit(y * w); visit(y * w + w - 1); }
+  while (sp) {
+    const i = st[--sp], x = i % w;
+    if (x > 0) visit(i - 1);
+    if (x < w - 1) visit(i + 1);
+    if (i >= w) visit(i - w);
+    if (i < w * (h - 1)) visit(i + w);
   }
   const B = HW_OUTLINE.width || 1;
-  const grown = pass(pass(Uint8Array.from(outside, (v) => 1 - v), B, true, true), B, true, false);
+  const inner = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) inner[i] = 1 - outside[i];
+  const grown = pass(pass(inner, B, true, true), B, true, false);
   const touch = (x0, y0, dx, dy, n) => { let c = 0; for (let k = 0; k < n; k++) c += m.data[((y0 + dy * k) * w + (x0 + dx * k)) * 4 + 3] > 60 ? 1 : 0; return c > n * 0.05; };
   const eL = touch(0, 0, 0, 1, h), eR = touch(w - 1, 0, 0, 1, h), eT = touch(0, 0, 1, 0, w), RR = 40;
-  const edgeFade = (x, y) => Math.min(eL ? Math.min(1, x / RR) : 1, eR ? Math.min(1, (w - 1 - x) / RR) : 1, eT ? Math.min(1, y / RR) : 1);
-  const [r, gg, b] = HW_OUTLINE.rgb;
-  for (let i = 0; i < w * h; i++) {
-    m.data[i * 4] = r; m.data[i * 4 + 1] = gg; m.data[i * 4 + 2] = b;
-    m.data[i * 4 + 3] = grown[i] && outside[i] ? 255 * edgeFade(i % w, (i / w) | 0) : 0;
-  }
+  // 端のフェード(横・縦の分を先に表にしておく。値は前と同じ)
+  const fx = new Float64Array(w), fy = new Float64Array(h);
+  for (let x = 0; x < w; x++) fx[x] = Math.min(eL ? Math.min(1, x / RR) : 1, eR ? Math.min(1, (w - 1 - x) / RR) : 1);
+  for (let y = 0; y < h; y++) fy[y] = eT ? Math.min(1, y / RR) : 1;
+  const [r, gg, b] = HW_OUTLINE.rgb, D = m.data;
+  for (let y = 0, i = 0; y < h; y++)
+    for (let x = 0; x < w; x++, i++) {
+      const o = i * 4;
+      D[o] = r; D[o + 1] = gg; D[o + 2] = b;
+      D[o + 3] = grown[i] && outside[i] ? 255 * Math.min(fx[x], fy[y]) : 0;
+    }
   g.putImageData(m, 0, 0);
   c.naturalWidth = w; c.naturalHeight = h; c.complete = true;
   return (HW_SIL[key] = c);
+}
+// 2026-12-20 最適化:ふちどりと本体を1枚に重ねた絵をコマごとに一度だけ作り、毎フレーム1回で描く(今までは2回描いていた。見た目は同じ)
+const HW_COMBO = {};
+function drawHWOutlined(key, x, y, sc, face, f) {
+  let c = HW_COMBO[key];
+  if (!c && HW_OUTLINE.mode !== 'none') {
+    const sil = hwSilhouette(key), img = SPRITES[key];
+    if (sil && img && img.naturalWidth) {
+      c = document.createElement('canvas');
+      c.width = img.naturalWidth; c.height = img.naturalHeight;
+      const g = c.getContext('2d');
+      g.globalAlpha = HW_OUTLINE.alpha; g.drawImage(sil, 0, 0);
+      g.globalAlpha = 1; g.drawImage(img, 0, 0);
+      c.naturalWidth = c.width; c.naturalHeight = c.height; c.complete = true;
+      HW_COMBO[key] = c;
+      delete HW_SIL[key]; // 輪郭だけの絵はもう要らない(メモリ節約)
+    }
+  }
+  if (!c) c = SPRITES[key];
+  drawSprite.img = filteredImg(c, f);
+  drawSprite(key, x, y, sc, face, 0, null, false);
+  drawSprite.img = null;
 }
 function drawHWOutline(key, x, y, sc, face) {
   if (HW_OUTLINE.mode === 'none') return;
@@ -7565,6 +7613,26 @@ const BG_TEXT_RECTS = [
   [1418, 452, 24, 96], [1613, 452, 24, 96], [1740, 452, 24, 96], [1883, 452, 25, 96], [2011, 452, 24, 96],
 ];
 let bgPanorama = null;
+// 2026-12-20 最適化:背景を幅400ずつの「タイル」に切って、画面の細かさ(RS)で一度だけ作っておく。
+// 毎フレームは拡大せず等倍で貼るだけになるので軽い(見た目は今まで通り)。使わなくなったタイルは捨てる
+const BG_TILE_W = 400, BG_TILE_KEEP = 5;
+const bgTiles = { key: '', map: new Map() };
+function bgTile(key, i, h, build) {
+  if (bgTiles.key !== key) { bgTiles.key = key; bgTiles.map.clear(); }
+  let t = bgTiles.map.get(i);
+  if (t) { bgTiles.map.delete(i); bgTiles.map.set(i, t); return t; } // 最近使った順にする
+  t = document.createElement('canvas');
+  t.width = Math.round(BG_TILE_W * RS); t.height = Math.round(h * RS);
+  const g = t.getContext('2d');
+  g.imageSmoothingEnabled = true;
+  g.setTransform(RS, 0, 0, RS, 0, 0);
+  build(g, i * BG_TILE_W);
+  bgTiles.map.set(i, t);
+  while (bgTiles.map.size > BG_TILE_KEEP) bgTiles.map.delete(bgTiles.map.keys().next().value);
+  return t;
+}
+// タイルを画面の点にぴったり合わせる位置(細かさが1.25倍などの時に継ぎ目が出ないように)
+const bgSnap = (x) => Math.round(x * RS) / RS;
 function getBgPanorama(bg) {
   if (bgPanorama) return bgPanorama;
   const nw = bg.naturalWidth,
@@ -7695,22 +7763,35 @@ function drawDamWater(segW, off, first) {
     DAMFX.c = document.createElement('canvas'); DAMFX.c.width = cw; DAMFX.c.height = ch;
     DAMFX.t = document.createElement('canvas'); DAMFX.t.width = cw; DAMFX.t.height = ch;
     DAMFX.pf = damPattern(128, 128, true); DAMFX.pb = damPattern(128, 64, false);
+    const tg0 = DAMFX.t.getContext('2d');
+    DAMFX.patF = tg0.createPattern(DAMFX.pf, 'repeat'); DAMFX.patB = tg0.createPattern(DAMFX.pb, 'repeat'); // 毎フレーム作り直さない
+    // 水がある高さの帯(マスクの上下)を一度だけ調べて、合成はそこだけにする
+    DAMFX.y0 = 0; DAMFX.y1 = ch;
+    try {
+      const mc = document.createElement('canvas'); mc.width = cw; mc.height = ch;
+      const mg = mc.getContext('2d'); mg.drawImage(mF, 0, 0, cw, ch); mg.drawImage(mB, 0, 0, cw, ch);
+      const d = mg.getImageData(0, 0, cw, ch).data; let y0 = ch, y1 = -1;
+      for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) if (d[(y * cw + x) * 4 + 3]) { if (y < y0) y0 = y; y1 = y; break; }
+      if (y1 >= y0) { DAMFX.y0 = Math.max(0, y0 - 3); DAMFX.y1 = Math.min(ch, y1 + 4); }
+    } catch (e) {}
   }
   const g = DAMFX.c.getContext('2d'), tg = DAMFX.t.getContext('2d');
-  g.clearRect(0, 0, cw, ch);
+  const by = DAMFX.y0, bh = DAMFX.y1 - DAMFX.y0; // 2026-12-20 最適化:水のある帯だけ作る(帯の外は元から透明)
+  g.clearRect(0, by, cw, bh);
   const layer = (pat, m, ox, oy) => {
-    tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, cw, ch);
-    tg.save(); tg.fillStyle = tg.createPattern(pat, 'repeat'); tg.translate(ox, oy); tg.fillRect(-ox, -oy, cw, ch); tg.restore();
-    tg.globalCompositeOperation = 'destination-in'; tg.drawImage(m, 0, 0, cw, ch); tg.globalCompositeOperation = 'source-over';
-    g.drawImage(DAMFX.t, 0, 0);
+    tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, by, cw, bh);
+    tg.save(); tg.fillStyle = pat === DAMFX.pf ? DAMFX.patF : DAMFX.patB; tg.translate(ox, oy); tg.fillRect(-ox, by - oy, cw, bh); tg.restore();
+    tg.globalCompositeOperation = 'destination-in'; const k = m.naturalHeight / ch; tg.drawImage(m, 0, by * k, m.naturalWidth, bh * k, 0, by, cw, bh); tg.globalCompositeOperation = 'source-over';
+    g.drawImage(DAMFX.t, 0, by, cw, bh, 0, by, cw, bh);
   };
   layer(DAMFX.pf, mF, 0, (animTick * 2.2) % 128); // 落ちる水:下へ流れる
   layer(DAMFX.pb, mB, (animTick * 0.5) % 128, 0); // 水面:横へゆっくり
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.26;
+  const sy = DAMFX.y0, sh = DAMFX.y1 - DAMFX.y0, dy = (sy * H) / ch, dh = (sh * H) / ch; // 水のある帯だけ
   for (let n = first; n <= first + Math.ceil(W / segW) + 1; n++) {
     const x = Math.round(n * segW - off);
-    if (n % 2 === 0) ctx.drawImage(DAMFX.c, x, 0, segW + 1, H);
-    else { ctx.save(); ctx.translate(x + segW, 0); ctx.scale(-1, 1); ctx.drawImage(DAMFX.c, -1, 0, segW + 1, H); ctx.restore(); }
+    if (n % 2 === 0) ctx.drawImage(DAMFX.c, 0, sy, cw, sh, x, dy, segW + 1, dh);
+    else { ctx.save(); ctx.translate(x + segW, 0); ctx.scale(-1, 1); ctx.drawImage(DAMFX.c, 0, sy, cw, sh, -1, dy, segW + 1, dh); ctx.restore(); }
   }
   ctx.restore();
 }
@@ -7723,16 +7804,17 @@ function drawBackground(ox) {
     const segW = Math.round(bd.naturalWidth * (H / bd.naturalHeight));
     const off = cameraX - ox;
     const first = Math.floor(off / segW);
-    for (let n = first; n <= first + Math.ceil(W / segW) + 1; n++) {
-      const x = Math.round(n * segW - off);
-      if (n % 2 === 0) ctx.drawImage(bd, x, 0, segW + 1, H);
-      else {
-        ctx.save();
-        ctx.translate(x + segW, 0);
-        ctx.scale(-1, 1);
-        ctx.drawImage(bd, -1, 0, segW + 1, H);
-        ctx.restore();
+    // 2026-12-20 最適化:ダムの絵(そのまま/反転の並び)をタイルにして等倍で貼る(中身は今までと同じ描き方)
+    const buildDam = (g, gx) => {
+      for (let n = Math.floor(gx / segW); n <= Math.floor((gx + BG_TILE_W) / segW); n++) {
+        const x = n * segW - gx;
+        if (n % 2 === 0) g.drawImage(bd, x, 0, segW + 1, H);
+        else { g.save(); g.translate(x + segW, 0); g.scale(-1, 1); g.drawImage(bd, -1, 0, segW + 1, H); g.restore(); }
       }
+    };
+    const x0 = bgSnap(Math.round(-off)); // 今まで通り整数の位置(細かさ1.25倍などの時だけ画面の点に合わせる)
+    for (let i = Math.floor(off / BG_TILE_W); i * BG_TILE_W + x0 < W; i++) {
+      ctx.drawImage(bgTile('dam' + RS + '/' + segW, i, H, buildDam), x0 + i * BG_TILE_W, 0, BG_TILE_W, H);
     }
     drawDamWater(segW, off, first);
     ctx.restore();
@@ -7743,9 +7825,13 @@ function drawBackground(ox) {
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     const pano = getBgPanorama(bg);
-    ctx.drawImage(pano, Math.round(-cameraX + ox), BG_Y);
     const road = getRoadExt(pano);
-    if (road) ctx.drawImage(road, Math.round(-cameraX + ox), BG_Y + BG_H);
+    // 2026-12-20 最適化:パノラマ+車道の継ぎ足しをタイルにして等倍で貼る(中身は今までと同じ)
+    const ty = Math.floor(BG_Y * RS) / RS, th = H - ty, oy = BG_Y - ty, px = Math.round(-cameraX + ox); // 上端も画面の点に合わせる
+    const buildS1 = (g, gx) => { g.drawImage(pano, -gx, oy); if (road) g.drawImage(road, -gx, oy + BG_H); };
+    for (let i = Math.max(0, Math.floor(-px / BG_TILE_W)); i * BG_TILE_W < STAGE_LENGTH && px + i * BG_TILE_W < W; i++) {
+      ctx.drawImage(bgTile('s1' + RS, i, th, buildS1), bgSnap(px + i * BG_TILE_W), ty, BG_TILE_W, th);
+    }
     ctx.restore();
     // 見切れ防止(端の余白)
     ctx.fillStyle = '#0d1420';
@@ -7844,6 +7930,38 @@ const SPRITE_SIZE_FIX = {
 };
 function spriteSizeFix(key) {
   return SPRITE_SIZE_FIX[key.endsWith('_s2') ? key.slice(0, -3) : key] || 1; // ステージ2の色違いも同じ
+}
+// 2026-12-20 最適化:ボスの色フィルター(怒り・被弾の光)を、画面いっぱいに大きく描いた後にかけると重い。
+// 元の小さい絵にフィルターをかけた物を作って使い回す(最近使った物だけ残す)。見た目は同じ
+const FILTER_CACHE = new Map(), FILTER_CACHE_MAX = 24;
+let filterImgId = 0;
+function filteredImg(img, f) {
+  if (!img || !f || !img.naturalWidth) return img;
+  if (!img.__fid) img.__fid = ++filterImgId;
+  const k = img.__fid + '|' + f;
+  let c = FILTER_CACHE.get(k);
+  if (c) { FILTER_CACHE.delete(k); FILTER_CACHE.set(k, c); return c; }
+  c = document.createElement('canvas');
+  c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext('2d');
+  g.filter = f; g.drawImage(img, 0, 0);
+  c.naturalWidth = c.width; c.naturalHeight = c.height; c.complete = true;
+  FILTER_CACHE.set(k, c);
+  while (FILTER_CACHE.size > FILTER_CACHE_MAX) FILTER_CACHE.delete(FILTER_CACHE.keys().next().value);
+  return c;
+}
+// 毎フレーム変わる絵(ヒビの光る瓦礫の王)用:作業用の小さな板の上でフィルターをかける
+let filterScratch = null;
+function filteredLive(img, f) {
+  if (!img || !f || !img.naturalWidth) return img;
+  if (!filterScratch) filterScratch = document.createElement('canvas');
+  const c = filterScratch;
+  if (c.width !== img.naturalWidth || c.height !== img.naturalHeight) { c.width = img.naturalWidth; c.height = img.naturalHeight; }
+  const g = c.getContext('2d');
+  g.filter = 'none'; g.clearRect(0, 0, c.width, c.height);
+  g.filter = f; g.drawImage(img, 0, 0); g.filter = 'none';
+  c.naturalWidth = c.width; c.naturalHeight = c.height; c.complete = true;
+  return c;
 }
 function drawSprite(key, x, y, scale, facing, flash, tint, crisp) {
   const img = drawSprite.img || SPRITES[key]; // drawSprite.img:同じ大きさ・位置で別の絵(影など)を描く時だけ使う
@@ -8283,7 +8401,7 @@ function drawBoss(ox) {
   const key = bossSpriteKey();
   if (!key) return;
   ctx.save();
-  if (boss.rage) ctx.filter = 'saturate(1.7) hue-rotate(-16deg) brightness(1.1)';
+  const rageF = boss.rage ? 'saturate(1.7) hue-rotate(-16deg) brightness(1.1)' : null; // 怒りの色(絵の方にかける)
   const flick = boss.dying > 0 || boss.reviveAnim > 0 ? 0 : boss.hitFlash;
   const face = boss.face || (player.x < boss.x ? -1 : 1);
   // 体の動きを足す(止まった絵が続く所に、溜め・踏み込み・叩きつけの動き)
@@ -8328,7 +8446,9 @@ function drawBoss(ox) {
   if (boss.blendT > 0 && boss.blendKey) {
     ctx.save();
     ctx.globalAlpha = (boss.blendT / (KM.blend + 1)) * 0.75;
+    drawSprite.img = filteredImg(SPRITES[boss.blendKey], rageF);
     drawSprite(boss.blendKey, 0, 0, bsc, face, 0, null, false);
+    drawSprite.img = null;
     ctx.restore();
     boss.blendT--;
   }
@@ -8339,7 +8459,8 @@ function drawBoss(ox) {
     addFx(boss.x + 50 * BOSS_SIZE, boss.y - 6, 'smoke', null, KB_STEP.dust);
   }
   boss.stepKey = key;
-  drawSprite.img = kbCracked(key, brk); // ヒビの入った絵(壊れていない時は元の絵)
+  const crk = kbCracked(key, brk); // ヒビの入った絵(壊れていない時は元の絵)
+  drawSprite.img = rageF ? (crk ? filteredLive(crk, rageF) : filteredImg(SPRITES[key], rageF)) : crk;
   drawSprite(key, 0, 0, bsc, face, flick, null, false); // 引き伸ばしが大きいので補間して滑らかに
   drawSprite.img = null;
   ctx.restore();
@@ -8420,6 +8541,54 @@ function drawKbChunks(ox) {
     if (c.z < 40) shadow(x, c.gy + 2, r * (1 - c.z / 60));
     // 瓦礫の王の絵から切り取った石(赤い結晶)の模様を、ゴツゴツした形に貼る
     const T = kbChunkTex();
+    // 2026-12-20 最適化:石の見た目(形・模様・陰・ふち)は落ちても変わらないので、最初に1回だけ小さな絵にしておき、
+    // 毎フレームは回して貼るだけにする(形で切り抜く処理を毎フレーム石の数だけやると重い)
+    if (T && (!c.cv || c.cvRS !== RS)) {
+      if (!c.src) {
+        const list = c.red && T.red.length ? T.red : T.stone;
+        c.src = list[Math.floor(Math.random() * list.length)];
+      }
+      const R = r * 1.3, px2 = Math.ceil(2 * R * RS);
+      const cv = c.cv || document.createElement('canvas');
+      cv.width = px2; cv.height = px2;
+      const g = cv.getContext('2d');
+      g.setTransform(RS, 0, 0, RS, R * RS, R * RS);
+      g.beginPath();
+      c.pts.forEach((k, i) => {
+        const an = (i / c.pts.length) * Math.PI * 2;
+        const qx = Math.cos(an) * r * k, qy = Math.sin(an) * r * k * 0.82;
+        i ? g.lineTo(qx, qy) : g.moveTo(qx, qy);
+      });
+      g.closePath();
+      g.fillStyle = c.red ? '#9e1018' : '#8d8a86';
+      g.fill();
+      g.save();
+      g.clip();
+      const ps = Math.max(6, (2.2 * r) / T.zoom(c.gy));
+      g.imageSmoothingEnabled = true;
+      g.drawImage(T.img, c.src[0] - ps / 2, c.src[1] - ps / 2, ps, ps, -r * 1.1, -r * 1.1, r * 2.2, r * 2.2);
+      const sh = g.createLinearGradient(0, -r, 0, r);
+      sh.addColorStop(0, 'rgba(255,255,255,0.18)');
+      sh.addColorStop(0.5, 'rgba(0,0,0,0)');
+      sh.addColorStop(1, 'rgba(0,0,0,0.45)');
+      g.fillStyle = sh;
+      g.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
+      g.restore();
+      g.lineWidth = Math.max(1, r * 0.08);
+      g.strokeStyle = 'rgba(20,18,18,0.85)';
+      g.stroke();
+      c.cv = cv; c.cvR = R; c.cvRS = RS;
+    }
+    if (c.cv) {
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.translate(x, y);
+      ctx.rotate(c.rot);
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(c.cv, -c.cvR, -c.cvR, c.cvR * 2, c.cvR * 2);
+      ctx.restore();
+      return;
+    }
     ctx.save();
     ctx.globalAlpha = a;
     ctx.translate(x, y);
@@ -10904,7 +11073,26 @@ function prewarmGroup(test) {
     }
   });
 }
+// 2026-12-20 ヒステリックウェイブのふちどり(輪郭)は初めて出るコマで作るので、遅い端末では戦闘中に一瞬カクついていた。
+// ステージ2(とボステスト)では、動きの止まっている時間(ステージ開始の表示・登場シーン・ポーズ中など)に少しずつ先に作っておく
+let HW_SIL_Q = null;
+function hwSilPrewarm() {
+  if (HW_OUTLINE.mode === 'none') return;
+  if (!(game.stage2 || (boss && boss.kind === 'hw'))) return;
+  const calm = game.state !== 'play' || game.paused || (boss && boss.kind === 'hw' && boss.st === 'intro') || game.bossWarning > 0;
+  if (!calm) return;
+  if (!HW_SIL_Q) HW_SIL_Q = Object.keys(SPRITES).filter((k) => /^hw[A-Z]/.test(k) && !/^hwPart/.test(k) && !/^hwSp([4-9]|1\d)$/.test(k));
+  const t0 = performance.now();
+  while (HW_SIL_Q.length && performance.now() - t0 < 8) {
+    const k = HW_SIL_Q.shift();
+    if (!HW_COMBO[k] && SPRITES[k] && SPRITES[k].naturalWidth) {
+      const c0 = ctx.globalAlpha; // 作るだけ(画面には描かない)
+      ctx.save(); ctx.globalAlpha = 0; drawHWOutlined(k, -9999, -9999, 0.01, 1); ctx.restore(); ctx.globalAlpha = c0;
+    }
+  }
+}
 function prewarmTick() {
+  try { hwSilPrewarm(); } catch (e) {}
   if (!PREWARM.base && game.state !== 'intro') {
     PREWARM.base = true;
     prewarmGroup((k) => !/^(kb|ib)/.test(k));

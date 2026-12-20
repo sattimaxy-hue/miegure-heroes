@@ -25,7 +25,7 @@ STAGE 1「三重重工正門」／ STAGE 2「三重重工ダム」 ― BLACK DEA
 | `boss-test/index.html` | ボステスト（確認用。自動生成） |
 | `handheld/` | 携帯ゲーム機（Linux中華機など）向けのキット |
 | `voice/manifest.json` | 録音ボイスの一覧（初期は空。音声ファイルを `voice/` に置いたら `tools/gen_voice_manifest.py` で再生成する） |
-| `tools/build.py` | 外伝・ボステスト・Light を本編と携帯機キットから作り直すスクリプト（手で直すのは `index.html` と `handheld/game.js` だけ。くわしくは VERSIONS.md の「派生版の作り方」） |
+| `tools/build.py` | 外伝・ボステスト・Light を本編と携帯機キットから作り直すスクリプト（手で直すのは `index.html` と `handheld/game.js` だけ。くわしくは VERSIONS.md の「派生版の作り方」）。`--artifact` でアーティファクト用（絵を分けた形）も作れる |
 | `tools/build_src/light_intro.mp4` | Light版に埋め込むオープニング動画の元 |
 | `tools/gen_voice_manifest.py` | `voice/` 内の mp3/wav を走査して `voice/manifest.json` を書き出すスクリプト |
 | `はじめにお読みください.txt` | 遊び方の説明書 |

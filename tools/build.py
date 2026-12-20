@@ -222,7 +222,71 @@ def stamp(s):
     a = s.index('>', s.lower().index('<!doctype')) + 1
     return s[:a] + '\n' + HEADER.rstrip('\n') + s[a:]
 
+# ---------- アーティファクト用(Claudeのアーティファクトに載せる形) ----------
+# 埋め込みの絵と動画を別ファイル(a/フォルダ)に出す。1ファイルに数百個の埋め込みがあると、
+# 会社の外の人がアーティファクトを開けないため。納品用(1ファイルのまま)には使わない
+DATA_RE = re.compile(r"(['\"])data:(image/(?:webp|png|jpeg|gif)|video/mp4);base64,([A-Za-z0-9+/=]+)\1")
+CHUNK = 40  # 1ファイルに入れる絵の数(多すぎると、そのファイルが確認できず社外の人が開けなくなる)
+
+def externalize(s, out_dir):
+    # 絵は40個ずつ a/p0.js, a/p1.js … に分けて入れ、本体からは __A[番号] で使う(中身は今まで通り data: のまま)。
+    # 動画は大きいのでそのまま a/ にファイルとして出す
+    os.makedirs(os.path.join(out_dir, 'a'), exist_ok=True)
+    uris, index, files = [], {}, {}
+    def sub(m):
+        mime, b64 = m.group(2), m.group(3)
+        if mime == 'video/mp4':
+            raw = base64.b64decode(b64)
+            name = 'a/' + hashlib.sha1(raw).hexdigest()[:16] + '.mp4'
+            open(os.path.join(out_dir, name), 'wb').write(raw)
+            files[name] = len(raw)
+            return '"' + name + '"'
+        u = 'data:' + mime + ';base64,' + b64
+        if u not in index:
+            index[u] = len(uris)
+            uris.append(u)
+        return '__A[' + str(index[u]) + ']'
+    s = DATA_RE.sub(sub, s)
+    tags = []
+    for c in range(0, len(uris), CHUNK):
+        name = f'a/p{c // CHUNK}.js'
+        body = '(window.__A = window.__A || []);\n' + ''.join(f"__A[{i}] = '{uris[i]}';\n" for i in range(c, min(len(uris), c + CHUNK)))
+        open(os.path.join(out_dir, name), 'w', encoding='utf-8').write(body)
+        files[name] = len(body)
+        tags.append(f'<script src="{name}"></script>')
+    i = s.index('<script>')
+    s = s[:i] + '\n'.join(tags) + '\n' + s[i:]
+    return s, files
+
+def build_artifacts(out_root, intro_src):
+    import shutil
+    full = rd('index.html')
+    kit = rd('handheld/game.js')
+    full_art = rep(full, 'const INTRO_SRCS = ["intro.mp4"];', 'const INTRO_SRCS = [' + repr(intro_src).replace("'", '"') + '];') if intro_src else full
+    plan = {
+        'full': (stamp(full_art), True),
+        'gaiden': (stamp(build_gaiden(full)), True),
+        'boss-test': (stamp(build_bosstest(full)), True),
+        'light': (stamp(build_light(full, kit, LIGHT_INTRO)), True),
+    }
+    for name, (s, voice) in plan.items():
+        d = os.path.join(out_root, name)
+        if os.path.exists(d):
+            shutil.rmtree(d)
+        os.makedirs(d)
+        s, seen = externalize(s, d)
+        open(os.path.join(d, 'index.html'), 'w', encoding='utf-8').write(s)
+        if voice:
+            shutil.copytree(os.path.join(ROOT, 'voice'), os.path.join(d, 'voice'))
+        print(f'アーティファクト用  {name}: index.html {len(s.encode())//1024:,}KB + 分けたファイル {len(seen)}個 {sum(seen.values())//1024:,}KB')
+
 def main():
+    if '--artifact' in sys.argv:
+        # python3 tools/build.py --artifact 出力フォルダ [--intro 本編のオープニング動画の場所]
+        out = sys.argv[sys.argv.index('--artifact') + 1]
+        intro = sys.argv[sys.argv.index('--intro') + 1] if '--intro' in sys.argv else None
+        build_artifacts(os.path.abspath(out), intro)
+        return
     check = '--check' in sys.argv
     full = rd('index.html')
     kit = rd('handheld/game.js')
