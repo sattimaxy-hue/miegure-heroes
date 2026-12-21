@@ -1448,15 +1448,17 @@ const SE_START_B64 = 'data:audio/mpeg;base64,//uwTAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 let seStartBuf = null,
   seStartPending = false,
   seStartLoading = false;
-function playBuffer(buf, vol) {
-  if (!audioCtx || !buf) return;
+function playBuffer(buf, vol, rate) {
+  if (!audioCtx || !buf) return null;
   const s = audioCtx.createBufferSource();
   s.buffer = buf;
+  if (rate) s.playbackRate.value = rate;
   const g = audioCtx.createGain();
   g.gain.value = vol;
   s.connect(g);
   g.connect(audioCtx.destination);
   s.start();
+  return s;
 }
 // グレーチングちゃんの打撃音(支給のmp3を埋め込み)。hitS=小パンチ / hitM=中パンチ / hitL=大パンチ
 const SE_HIT_B64 = {
@@ -1572,12 +1574,33 @@ function loadVoices() {
   });
 }
 // 録音ボイスがあれば鳴らし、鳴らしたら true を返す。無ければ何もせず false(従来処理に任せる)
+// 2026-12-21 v0.114 反復感対策: 毎回少しだけ音程を揺らし、連打で同じ声が重ならないようにする
+// prob=鳴る確率(軽い攻撃ほど間引く。3段目・必殺技・ダウンは毎回) cd=同じ声の最短間隔ms max=同時発音数
+const VOICE_RULES = [
+  [/_atk1$/, { prob: 0.6, cd: 80, max: 1 }],
+  [/_atk2$/, { prob: 0.75, cd: 80, max: 1 }],
+  [/_atk$/, { prob: 0.8, cd: 120, max: 2 }], // 戦闘員・HWの攻撃声(複数敵で重なりすぎない)
+  [/_jump$/, { prob: 0.7, cd: 150, max: 1 }],
+  [/_hurt$/, { prob: 1, cd: 200, max: 1 }],
+  [/_down$/, { prob: 1, cd: 250, max: 2 }],
+];
+const voiceState = {}; // base -> { last:最後に鳴らした時刻, n:鳴っている数 }
 function playVoice(base) {
   try {
     if (!audioCtx || !base) return false;
     const arr = voiceBufs[base];
     if (!arr || !arr.length) return false;
-    playBuffer(arr[Math.floor(Math.random() * arr.length)], 0.95);
+    const rule = (VOICE_RULES.find(([re]) => re.test(base)) || [null, { prob: 1, cd: 0, max: 2 }])[1];
+    const st = voiceState[base] || (voiceState[base] = { last: 0, n: 0 });
+    const now = performance.now();
+    // 声自体はあるので、間引き・クールダウンで鳴らさない時も true(合成声などの代役を出さない)
+    if (st.n >= rule.max || now - st.last < rule.cd) return true;
+    if (Math.random() >= rule.prob) return true;
+    st.last = now;
+    // 音程の揺れは ±4%(必殺技名・登場台詞だけ ±2% で技名が崩れないように)
+    const wob = /_(special|intro|call)$/.test(base) ? 0.02 : 0.04;
+    const s = playBuffer(arr[Math.floor(Math.random() * arr.length)], 0.95, 1 + (Math.random() * 2 - 1) * wob);
+    if (s) { st.n++; s.onended = () => { st.n = Math.max(0, st.n - 1); }; }
     return true;
   } catch (e) { return false; }
 }
@@ -2190,7 +2213,7 @@ Object.keys(SPRITES).forEach((k) => {
 
 // ===== バージョン(タイトル画面の右下に小さく出す。履歴と巻き戻しは VERSIONS.md) =====
 const GAME_LIGHT = true; // Light版
-const GAME_VERSION = 'v0.113';
+const GAME_VERSION = 'v0.114';
 // ===== 難易度(STARTの後の画面で選ぶ。選んだものはこの端末に覚えておく) =====
 // dmg=敵(ボス含む)から受けるダメージの倍率 / hp=敵とボスの体力の倍率 / cd=敵とボスが次に攻撃してくるまでの間隔の倍率
 const DIFFICULTY = {
