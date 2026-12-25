@@ -1354,6 +1354,14 @@ function pollGamepad() {
     B: btn(1) || btn(4) || btn(6), // B/Circle, L1, L2
     C: btn(2) || btn(3), // X/Square, Y/Triangle
   };
+  if (game.demo) {
+    const st0 = btn(8) || btn(9);
+    const pressed = ['left', 'right', 'up', 'down', 'A', 'B', 'C'].some((k) => cur[k] && !gpPrev[k]) || (st0 && !(gpSelectPrev || gpStartPrev));
+    ['left', 'right', 'up', 'down', 'A', 'B', 'C'].forEach((k) => (gpPrev[k] = cur[k]));
+    gpSelectPrev = btn(8); gpStartPrev = btn(9);
+    if (pressed) endDemo(); // デモ中にパッドを押したらタイトルへ(その操作は使わない)
+    return;
+  }
   ['left', 'right', 'up', 'down', 'A', 'B', 'C'].forEach((k) => {
     // パッドのボタンが変わった時だけ書き換える(キーボード・タッチで押している分を消さない)
     if (cur[k] !== !!gpPrev[k]) {
@@ -1450,6 +1458,7 @@ let seStartBuf = null,
   seStartLoading = false;
 function playBuffer(buf, vol, rate) {
   if (!audioCtx || !buf) return null;
+  if (game.demo && !DEMO.sound) return null; // デモ中は鳴らさない
   const s = audioCtx.createBufferSource();
   s.buffer = buf;
   if (rate) s.playbackRate.value = rate;
@@ -1775,6 +1784,7 @@ function throwSfxPlay(kind) {
 }
 function sfx(kind) {
   if (!audioCtx) return;
+  if (game.demo && !DEMO.sound) return; // デモ中は鳴らさない
   // 同じ音を 30ms 以内にもう一度鳴らそうとしたら1回にまとめる
   const now = performance.now();
   if (now - (sfxLast[kind] || -1e9) < 30) return;
@@ -2223,7 +2233,7 @@ Object.keys(SPRITES).forEach((k) => {
 
 // ===== バージョン(タイトル画面の右下に小さく出す。履歴と巻き戻しは VERSIONS.md) =====
 const GAME_LIGHT = true; // Light版
-const GAME_VERSION = 'v0.115';
+const GAME_VERSION = 'v0.116';
 // ===== 難易度(STARTの後の画面で選ぶ。選んだものはこの端末に覚えておく) =====
 // dmg=敵(ボス含む)から受けるダメージの倍率 / hp=敵とボスの体力の倍率 / cd=敵とボスが次に攻撃してくるまでの間隔の倍率
 const DIFFICULTY = {
@@ -3818,12 +3828,164 @@ function updateAttract() {
   }
   game.titleIdle = anyIn ? 0 : (game.titleIdle || 0) + 1;
   if (game.titleIdle > ATTRACT.wait) {
+    game.titleIdle = 0;
+    // 2026-12-26 ハイスコア表示とデモプレイを交互に
+    if ((game.attractN = (game.attractN || 0) + 1) % 2 === 1 && typeof BT === 'undefined') { // ボステスト版ではデモなし
+      startDemo();
+      return true;
+    }
     game.attract = 'scores';
     game.attractT = 0;
-    game.titleIdle = 0;
   }
   return false;
 }
+// ===== デモプレイ(2026-12-26) =====
+// タイトルで約10秒放っておくと、ハイスコア表示とデモプレイを交互に流す(昔のゲーセンの「アトラクトモード」)。
+// デモは本物のステージをコンピューターが約30秒遊ぶ。何か押す(キー・画面タッチ・パッド)とすぐタイトルに戻る。
+// デモ中は音を出さない・記録は残さない・難易度の設定も変えない
+const DEMO = { dur: 30 * 60, sound: false, stages: ['s1', 's2'] };
+let demoNext = 0; // 次はどのステージのデモか
+function startDemo() {
+  const keep = { diff: game.diff, heroLock: game.heroLock };
+  game.diff = 1; // デモは「ふつう」(保存はしない)
+  game.heroLock = false;
+  const st = DEMO.stages[demoNext++ % DEMO.stages.length];
+  if (st === 's2') startStage2();
+  else startStage();
+  game.hero = 'gx';
+  game.heroMsg = 0;
+  game.titleCall = 0; // 話数タイトルは出さずにすぐ始める
+  game.entryDone = true; // ランキングには載せない
+  game.lives = 9;
+  game.demo = { t: 0, keep, cd: 0, act: null, actT: 0, hold: {}, seed: 1 };
+  clearEdges && clearEdges();
+}
+function endDemo() {
+  const d = game.demo;
+  if (!d) return;
+  game.demo = null;
+  goTitle();
+  game.diff = d.keep.diff;
+  game.heroLock = d.keep.heroLock;
+  game.titleIdle = 0;
+  game.attract = null;
+  game.titleGuardUntil = performance.now() + 300; // 戻った直後の押しっぱなしでメニューが動かないように
+}
+// 本物の操作が入ったらデモを終わらせる(その操作はゲームには渡さない)
+function demoInterrupt(e) {
+  if (!game.demo) return;
+  endDemo();
+  try { e.preventDefault(); } catch (_) {}
+  e.stopImmediatePropagation();
+}
+['keydown', 'pointerdown', 'touchstart', 'mousedown'].forEach((ev) => window.addEventListener(ev, demoInterrupt, { capture: true, passive: false }));
+// コンピューターの操作。毎フレーム、押すボタンを決めて keys に書く(本物の入力はデモ中は来ない)
+function demoTick() {
+  const d = game.demo;
+  d.t++;
+  const ended = d.t > DEMO.dur || !['play'].includes(game.state);
+  if (ended) { endDemo(); return false; }
+  // やられそうになったら少し回復(デモでゲームオーバーにならないように)
+  if (player.hp < player.maxHp * 0.35 && !(player.fall > 0)) player.hp = Math.min(player.maxHp, player.hp + 1);
+  if (game.lives < 3) game.lives = 9;
+  ['left', 'right', 'up', 'down', 'A', 'B', 'C'].forEach((k) => (keys[k] = false));
+  const rnd = Math.random;
+  // 敵を掴んだら:ヒザ2発 → 投げ(Aを押すだけ)
+  if (player.grabbed) {
+    if (d.cd > 0) d.cd--;
+    else { keys['A_edge'] = true; d.cd = 12; }
+    d.act = null;
+    return true;
+  }
+  // 狙う相手:一番近い敵(倒れていない)かボス
+  let tg = null, best = 1e9;
+  enemies.forEach((e) => {
+    if (e.dead || e.down > 0 || e.state === 'held' || e.state === 'thrown') return;
+    const dd = Math.abs(e.x - player.x) + Math.abs(e.y - player.y) * 2;
+    if (dd < best) { best = dd; tg = e; }
+  });
+  if (boss && boss.hp > 0 && !(boss.entrance > 0) && !(boss.dying > 0)) {
+    const dd = Math.abs(boss.x - player.x) + Math.abs(boss.y - player.y) * 2 - 40;
+    if (dd < best) { best = dd; tg = boss; }
+  }
+  // 決めた動き(ジャンプ攻撃・ダッシュなど)の続き
+  if (d.act) {
+    d.actT++;
+    const a = d.act;
+    if (a === 'dash') {
+      // 同じ方向を2回押す: 押す→離す→押しっぱなし
+      const dir = d.dashDir > 0 ? 'right' : 'left';
+      if (d.actT === 1 || d.actT >= 5) keys[dir] = true;
+      if (d.actT > 28) d.act = null;
+    } else if (a === 'jump') {
+      if (d.actT === 1) keys['C_edge'] = true;
+      if (d.jdir) keys[d.jdir] = true;
+      if (d.actT === 12) keys['A_edge'] = true; // 空中で蹴る
+      if (d.actT > 34 || (d.actT > 4 && player.z === 0)) d.act = null;
+    } else if (a === 'special') {
+      keys['B'] = true;
+      if (d.actT === 3) keys['A_edge'] = true;
+      if (d.actT > 8) d.act = null;
+    } else if (a === 'guard') {
+      keys['B'] = true;
+      if (d.actT > 24) d.act = null;
+    }
+    return true;
+  }
+  if (!tg) {
+    // 敵がいない時は右へ進む(時々ダッシュ)
+    keys['right'] = true;
+    if (player.y < 380) keys['down'] = rnd() < 0.3;
+    if (rnd() < 0.006 && player.z === 0) { d.act = 'dash'; d.actT = 0; d.dashDir = 1; }
+    return true;
+  }
+  const isBoss = tg === boss;
+  const dx = tg.x - player.x, dy = tg.y - player.y;
+  const want = isBoss ? (boss.kind === 'hw' ? 95 : 120) : 52; // この距離で殴る
+  const near = Math.abs(dx) < want + 26 && Math.abs(dy) < 14;
+  // 上下をそろえる
+  if (dy > 7) keys['down'] = true;
+  else if (dy < -7) keys['up'] = true;
+  // 左右:近づく/離れすぎない/向きを合わせる
+  if (Math.abs(dx) > want) keys[dx > 0 ? 'right' : 'left'] = true;
+  else if (Math.abs(dx) < want * 0.45 && !near) keys[dx > 0 ? 'left' : 'right'] = true;
+  else if (player.facing !== Math.sign(dx) && Math.abs(dx) > 4) keys[dx > 0 ? 'right' : 'left'] = true;
+  if (d.cd > 0) d.cd--;
+  // 相手が攻撃を出してきたら、時々ガード
+  const tAtk = isBoss ? boss.teleTimer > 0 || boss.attacking > 0 : tg.atkAnim > 0;
+  if (tAtk && Math.abs(dx) < want + 60 && rnd() < 0.12) { d.act = 'guard'; d.actT = 0; return true; }
+  if (Math.abs(dx) > 230 && rnd() < 0.02 && player.z === 0) { d.act = 'dash'; d.actT = 0; d.dashDir = Math.sign(dx); return true; }
+  if (near && d.cd === 0) {
+    const g = player.specialGauge >= SPECIAL_SPEC.cost;
+    const r = rnd();
+    if (g && (isBoss || enemies.filter((e) => !e.dead && Math.abs(e.x - player.x) < 140).length >= 2) && r < 0.08) { d.act = 'special'; d.actT = 0; d.cd = 30; return true; }
+    if (r < 0.06) { d.act = 'jump'; d.actT = 0; d.jdir = dx > 0 ? 'right' : 'left'; d.cd = 20; return true; }
+    keys['A_edge'] = true; // 3連打
+    d.cd = 7 + Math.floor(rnd() * 6);
+  }
+  return true;
+}
+function drawDemoBadge() {
+  // 「DEMO PLAY」と「PUSH START」(点滅)
+  const t = game.demo ? game.demo.t : 0;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = "bold 22px 'DotGothic16', monospace";
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+  ctx.fillStyle = '#ffe14a';
+  ctx.strokeText('DEMO PLAY', W / 2, 92);
+  ctx.fillText('DEMO PLAY', W / 2, 92);
+  if (Math.floor(t / 30) % 2 === 0) {
+    ctx.font = "bold 18px 'DotGothic16', monospace";
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeText('PUSH START', W / 2, H - 46);
+    ctx.fillText('PUSH START', W / 2, H - 46);
+  }
+  ctx.restore();
+}
+
 function drawStars(t) {
   for (let i = 0; i < 60; i++) {
     const sx = (i * 137 + t * (1 + (i % 3))) % W, sy = (i * 71) % H;
@@ -4374,6 +4536,7 @@ function drawTitle() {
   }
 }
 function update() {
+  if (game.demo && !demoTick()) return;
   pollGamepad();
   if (gpNotify > 0) gpNotify--;
   if (game.state === 'intro') {
@@ -9494,6 +9657,7 @@ function draw() {
   drawBossNameCard();
   drawTitleCall();
   drawContinue();
+  if (game.demo) drawDemoBadge();
   if (game.heroMsg > 0 && game.state === 'play' && !(game.titleCall > 0)) {
     ctx.save();
     ctx.globalAlpha = Math.min(1, game.heroMsg / 30);
@@ -11009,6 +11173,7 @@ function bgmPump() {
 // 場面に合わせて曲を選ぶ(毎フレーム)
 function bgmWanted() {
   if (typeof introStage !== 'undefined' && introStage !== 'done') return null;
+  if (game.demo && !DEMO.sound) return null; // デモ中は鳴らさない
   const st = game.state;
   if (st === 'title') return 'title';
   if (st === 'bonus') {
